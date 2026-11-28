@@ -331,3 +331,16 @@ The `?`-position weights are in `research/data/answer_lens-qmark.safetensors`. S
   - D is at the starter's level.
 - **Conclusion:** our weak spots are A and D. The current trained lens knows only our 8 families and cannot fix them. Next comes broader training (Step 3), plus a way to keep a trained readout from voting when it is unsure, such as a confidence threshold applied the same way to every prompt.
 - **`research/leaderboard.py`** now shows a D column.
+
+## 2026-11-28: Step 3, broad training (branch `idea/broad-training`)
+
+- **Why:** v5, v6 and v7 show the first-generation lens helps on question kinds like ours (B) and hurts on others (A, and D, added on 11-28). It knows only our 8 families.
+- **New questions** (`research/make_broad_questions.py`, d28224f):
+  - **553 training questions in 11 families:** capital, language, opposite, plural, animal_sound, count, sequence, word_problem, hop_capital, hop_color, hop_animal;
+  - **174 held-out questions in 5 families never trained on:** color, profession, translate, animal_class, compare;
+  - four phrasings of the instruction, including none at all (prompts that end in `.`), chat format plus about 30% plain;
+  - 295 dropped because an option was not a single token.
+- **The held-out families stand in for A and D.** Test: does the first-generation lens hurt them against the logit lens, as it hurt A on the leaderboard?
+- **The gate:** at the trained visit, use the trained lens's top ten only when its top token has probability ≥ τ, else the logit lens's top ten at the same visit and position. That is one readout from an ensemble of lenses on one visit, with the same τ for every prompt.
+- **`research/broad_lens.py`:** trains on the first set plus the broad set, then scores logit-only, first-generation and broad lenses, each with a sweep over τ, on the held-out families and on dev.
+- **Collecting** on NDIF: 56 + 18 requests of 10, 8 collectors.
