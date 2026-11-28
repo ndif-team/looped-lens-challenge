@@ -287,3 +287,32 @@ The `?`-position weights are in `research/data/answer_lens-qmark.safetensors`. S
   - trained readouts must not outvote a well-spread logit lens on unfamiliar questions;
   - one way: fewer trained readouts (one), or an ensemble at the same visit (average the logit lens and the trained lens into one readout);
   - the root problem is the training families. A and C need training questions closer to the hidden kinds, which our dev set still can't see.
+
+## 2026-11-28: v7, one trained readout (branch `idea/one-trained`)
+
+- **Design:** every prompt at its read position. The plain logit lens at visits **24, 36, 43, 45, 46, 47**, and the read-position answer lens at visit **44** only (`read.v44`, `answer_lens_v2.safetensors`).
+- **Why:** v6's two trained readouts outvoted the logit lens on A (0.68 → 0.49). One trained vote cannot outvote six when they agree, but it decides questions where the logit lens names nothing.
+- **Choosing 44 over 46,** on held-out training questions (173), offline:
+
+  | Design | Held-out training | Dev chat | Dev plain |
+  |---|---|---|---|
+  | v4 | 0.482 | 0.541 | 0.372 |
+  | trained at 46 | 0.634 | 0.761 | 0.532 |
+  | **trained at 44** | **0.671** | **0.790** | 0.522 |
+  | v6 (for reference) | | 0.767 | 0.525 |
+
+  Visit 24 is not in the collected states, so it is left out of these numbers.
+- **Testing:** `submit.py --local`, the 100-question mixed dev set in one request, practice at 5 per request, and format checks.
+- **Tests:**
+  - practice via `submit.py --local`: **0.80** (v6 0.70, v4 0.60);
+  - the 100-question mixed dev set in one request: all read in 59 s; chat 0.720, plain 0.479, about v6's on this small sample;
+  - practice at 5 per request: 10/10 lines, exit 0;
+  - format OK.
+- **LENS_RULES.md checklist:**
+  - [x] one read (`main.py:94`, `.input[0, position]`) at the read position for all 7 visits;
+  - [x] no position choice;
+  - [x] 7 visits, labelled with their numbers, no repeats, no decision visits;
+  - [x] each readout from one visit's state: the logit lens at 24, 36, 43, 45, 46, 47 and `read.v44` at 44;
+  - [x] the fixed `junk_ids` filter only;
+  - [x] weights fitted on our own questions, published, no tables.
+- **Submitting** with `research/submit_entry.sh idea/one-trained`.

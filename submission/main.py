@@ -12,11 +12,12 @@ For each question the lens reads seven layer visits, all at the question's read 
 position per prompt, as LENS_RULES.md requires), and reports the ten tokens it finds most likely at
 each, with tokens that cannot name anything left out:
 
-- visits 24, 36, 43, 45 and 47 with the plain logit lens (lenses.logit_lens), which reads question
-  kinds unlike our own as well as the starter does;
-- visits 44 and 46 with the answer lens (lenses.answer_lens): a trained low-rank correction of
-  that state, then the model's own final norm and unembedding. It reads questions like our training
-  ones far better, and the five logit-lens readouts outvote it where it does not know the question.
+- visits 24, 36, 43, 45, 46 and 47 with the plain logit lens (lenses.logit_lens), which reads
+  question kinds unlike our own as well as the starter does;
+- visit 44 with the answer lens (lenses.answer_lens): a trained low-rank correction of that state,
+  then the model's own final norm and unembedding. It reads questions like our training ones far
+  better. One trained vote cannot outvote the logit-lens readouts when they agree (v6's two trained
+  readouts did, on dataset A), but it decides questions where the logit lens names nothing.
 
 The corrections were fitted on our own labelled questions (research/answer_lens.py) and are
 published on the Hugging Face Hub; NDIF fetches them once per request (lenses.fetch).
@@ -40,7 +41,7 @@ MODEL_ID = os.environ["MODEL_ID"]
 # The visits read, in the order the model runs them (numbered 0-47, lenses.visit_address; layers
 # 6-17 run three times), and which of them the trained lens reads. The rest use the logit lens.
 VISITS = [24, 36, 43, 44, 45, 46, 47]
-TRAINED = {44: "read.v44", 46: "read.v46"}
+TRAINED = {44: "read.v44"}
 LENS_REPOSITORY = "pranavbelligundu/inkling-looped-lens"
 LENS_FILE = "answer_lens_v2.safetensors"
 assert VISITS == sorted(set(VISITS)) and len(VISITS) <= questions.MAX_LAYERS and set(TRAINED) <= set(VISITS)
