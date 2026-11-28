@@ -316,3 +316,18 @@ The `?`-position weights are in `research/data/answer_lens-qmark.safetensors`. S
   - [x] the fixed `junk_ids` filter only;
   - [x] weights fitted on our own questions, published, no tables.
 - **Submitting** with `research/submit_entry.sh idea/one-trained`.
+
+## 2026-11-28 18:06 v7 result, and a fourth dataset
+
+- **The evaluation changed:** a **Dataset D** was added, for 390 questions in all. Overall is now the mean of four datasets.
+  - Entries submitted before D count D as 0, so every older overall score dropped.
+  - The official starter was rerun: 0.559 (A 0.67, B 0.556, C 0.76, D 0.25).
+  - The submission limit is now **one per 6 hours**.
+- **v7** (`20261128T1756…`, `idea/one-trained` a5bd0fc, run 396 s): **0.549**, with A 0.49, B 0.744, C 0.73, D 0.23. Our best now, at rank 104 of 131.
+  - The top 10 score 0.87–0.985, with D at 0.65–0.94.
+- **Reading:**
+  - A stayed at 0.49 (v6 0.49, v4 0.68), so the A loss is not about outvoting. On A the logit lens rarely names any option, so the one trained readout often casts the only vote, and it is usually wrong. Any vote from the current lens hurts A.
+  - B rises to 0.74; C stays at the logit lens's level.
+  - D is at the starter's level.
+- **Conclusion:** our weak spots are A and D. The current trained lens knows only our 8 families and cannot fix them. Next comes broader training (Step 3), plus a way to keep a trained readout from voting when it is unsure, such as a confidence threshold applied the same way to every prompt.
+- **`research/leaderboard.py`** now shows a D column.

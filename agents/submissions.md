@@ -1,0 +1,5 @@
+# Submissions made with research/submit_entry.sh
+
+| UTC | Branch | Commit | Overall | A | B | C | Visits |
+|---|---|---|---|---|---|---|---|
+| 20261128T175630Z | idea/one-trained | a5bd0fc | 0.5486 | 0.4900 | 0.7444 | 0.7300 | 24, 36, 43, 44, 45, 46, 47. |
