@@ -363,3 +363,20 @@ The `?`-position weights are in `research/data/answer_lens-qmark.safetensors`. S
 - **The confidence gate (τ 0.2–0.8)** trades dev gains for little or no held-out gain. Best ungated.
 - **translate** is about 0.08 under every lens.
 - **Next, v8:** the logit lens at 24, 36, 43, 44, 45, 47 + the **broad lens at 46**, for the slot at about 23:56 UTC.
+
+## 19:40 v8 ready: the broad lens at visit 46
+
+- **Design:** the logit lens at 24, 36, 43, 44, 45, 47 and the broad-trained read-position lens at 46 (`answer_lens_v3.safetensors`, published; fetched without a token, identical to the local file).
+- **Tests:**
+  - practice 0.80;
+  - the 100-question dev set in one request: chat **0.798**, plain **0.532** (v7: 0.720 / 0.479);
+  - **the held-out families through the real entry: 0.594** (offline 0.590; logit only 0.580);
+  - small batches OK; format OK.
+- **LENS_RULES.md checklist:**
+  - [x] one read (`main.py:94`) at the read position for all 7 visits;
+  - [x] no position choice;
+  - [x] 7 visits, labelled with their numbers, no repeats, no decision visits;
+  - [x] each readout from one visit's state;
+  - [x] fixed `junk_ids` only;
+  - [x] weights fitted on our own questions, published, no tables.
+- **Queued:** `research/submit_entry.sh idea/broad-training` started at 19:40. It waits for the 6-hour slot (about 23:56 UTC), then submits.
