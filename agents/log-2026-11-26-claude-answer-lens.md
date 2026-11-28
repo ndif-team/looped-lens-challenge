@@ -273,3 +273,17 @@ The `?`-position weights are in `research/data/answer_lens-qmark.safetensors`. S
   - The submission was unaffected.
   - Fixed: it now streams the output and follows the submission by its id, with retries.
 - **I'm following it** with `submit.py --status 20261127T080417-284ea6a3`.
+
+## 09:21 v6 result: 0.651 (A 0.49, B 0.72, C 0.74)
+
+- **Run:** queued from 08:04, ran 08:48–09:21. The leaderboard server dropped polling connections ("Remote end closed connection without response"), which is what stopped `submit_entry.sh`'s watcher; the submission was unaffected.
+- **Against v4** (A 0.68, B 0.57, C 0.75; 0.666) **and v5** (A 0.40, B 0.82, C 0.35; 0.524):
+  - **C** is back to v4's level;
+  - **B** keeps most of v5's gain;
+  - **A** falls by 0.19.
+- **Reading:** on A, the two trained readouts (visits 44 and 46) seem to agree on the same wrong option. The five logit readouts split or name nothing, so two correlated wrong votes win the plurality.
+  - Overall 0.651, just below v4. Our best compliant score stays at v4's 0.666.
+- **Lessons:**
+  - trained readouts must not outvote a well-spread logit lens on unfamiliar questions;
+  - one way: fewer trained readouts (one), or an ensemble at the same visit (average the logit lens and the trained lens into one readout);
+  - the root problem is the training families. A and C need training questions closer to the hidden kinds, which our dev set still can't see.
