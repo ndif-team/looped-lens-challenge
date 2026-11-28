@@ -344,3 +344,22 @@ The `?`-position weights are in `research/data/answer_lens-qmark.safetensors`. S
 - **The gate:** at the trained visit, use the trained lens's top ten only when its top token has probability ≥ τ, else the logit lens's top ten at the same visit and position. That is one readout from an ensemble of lenses on one visit, with the same τ for every prompt.
 - **`research/broad_lens.py`:** trains on the first set plus the broad set, then scores logit-only, first-generation and broad lenses, each with a sweep over τ, on the held-out families and on dev.
 - **Collecting** on NDIF: 56 + 18 requests of 10, 8 collectors.
+
+### Broad training results (`research/broad_lens.py --visit 44 46`)
+
+- **Setup:** trained on 2,071 questions (1,518 first set + 553 broad). Each design reads 36 and 43–47 at the read position, with the logit lens everywhere except one trained visit.
+
+| Design | Held-out families (174) | Dev chat | Dev plain |
+|---|---|---|---|
+| logit only | **0.580** | 0.541 | 0.372 |
+| first-gen lens at 44 (= v7) | 0.539 | 0.790 | 0.522 |
+| broad lens at 44 | 0.536 | 0.813 | 0.525 |
+| first-gen lens at 46 | 0.592 | 0.761 | 0.532 |
+| **broad lens at 46** | **0.590** | 0.777 | **0.575** |
+
+- **The held-out families reproduce the leaderboard's A failure:** the lens at 44 hurts them, mainly on compare (0.46 → 0.21). That matches v6 and v7's A drop, so the held-out set is a usable stand-in.
+- **A trained readout at 46 does not hurt unseen families** (0.590–0.592, against 0.580) and keeps most of the gain on familiar ones.
+- **Broad training helped familiar and plain-format questions** (46: plain 0.532 → 0.575; 44: dev chat 0.790 → 0.813), **not unseen families.**
+- **The confidence gate (τ 0.2–0.8)** trades dev gains for little or no held-out gain. Best ungated.
+- **translate** is about 0.08 under every lens.
+- **Next, v8:** the logit lens at 24, 36, 43, 44, 45, 47 + the **broad lens at 46**, for the slot at about 23:56 UTC.
