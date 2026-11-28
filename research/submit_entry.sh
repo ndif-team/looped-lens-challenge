@@ -115,9 +115,10 @@ SCORE="$(echo "$RESULT" | awk '$1 == "overall" {print $2}')"
 A="$(echo "$RESULT" | awk '$1 == "Dataset" && $2 == "A" {print $3}')"
 B="$(echo "$RESULT" | awk '$1 == "Dataset" && $2 == "B" {print $3}')"
 C="$(echo "$RESULT" | awk '$1 == "Dataset" && $2 == "C" {print $3}')"
+D="$(echo "$RESULT" | awk '$1 == "Dataset" && $2 == "D" {print $3}')"
 VISITS="$(echo "$RESULT" | grep -o 'Layers read: .*' || true)"
-[ -f agents/submissions.md ] || printf '# Submissions made with research/submit_entry.sh\n\n| UTC | Branch | Commit | Overall | A | B | C | Visits |\n|---|---|---|---|---|---|---|---|\n' > agents/submissions.md
-printf '| %s | %s | %s | %s | %s | %s | %s | %s |\n' "$STAMP" "$BRANCH" "$COMMIT" "${SCORE:-?}" "${A:-?}" "${B:-?}" "${C:-?}" "${VISITS#Layers read: }" >> agents/submissions.md
+[ -f agents/submissions.md ] || printf '# Submissions made with research/submit_entry.sh\n\n| UTC | Branch | Commit | Overall | A | B | C | D | Visits |\n|---|---|---|---|---|---|---|---|---|\n' > agents/submissions.md
+printf '| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n' "$STAMP" "$BRANCH" "$COMMIT" "${SCORE:-?}" "${A:-?}" "${B:-?}" "${C:-?}" "${D:-?}" "${VISITS#Layers read: }" >> agents/submissions.md
 echo "appended to agents/submissions.md (not committed)"
 "$PY" research/leaderboard.py --top 10 --team "Pranav B" 2>&1 | sed -n '1,13p;/^Pranav B/,$p' || true
 say "done; full log in $LOG"
