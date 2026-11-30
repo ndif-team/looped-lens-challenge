@@ -10,6 +10,23 @@
   - `--team "<name>"` prints one team's history; `--team "Pranav B"` is ours.
 - **What the feed shows and doesn't:** it holds scores, run time, the union of visits read, and a `flagged` field. It never shows a lens, its positions or its code, so read the patterns as hints. Every idea taken from here still has to pass `LENS_RULES.md`.
 
+## Snapshot 2026-11-30 22:25 UTC (1,478 entries, 149 teams)
+
+Overall is now the mean of four datasets (D was added 11-28). The top 15 are at 0.965–0.988, with A and B at 1.00, C at 0.96–1.00 and D at 0.87–0.96.
+
+| # | Team | Score | A | B | C | D | Visits |
+|---|---|---|---|---|---|---|---|
+| 1 | ekhadley | **0.988** | 1.00 | 1.00 | 1.00 | 0.95 | 26–29, 37–41, 44 |
+| 2 | bhutagannadi | 0.985 | 1.00 | 1.00 | 1.00 | 0.94 | 16 combined, 28–46 |
+| 3 | skeleton crew | 0.985 | 1.00 | 1.00 | 0.98 | 0.96 | 34, 36, 39, 43–46 |
+| 5 | mingly | 0.975 | 1.00 | 1.00 | 0.98 | 0.92 | 34, 36, 38, 39, 40 |
+| 8 | Ruikai Peng | 0.970 | 1.00 | 1.00 | 0.97 | 0.91 | 34, 36, 38, 39, 40 |
+| 96 | **Pranav B (us, v8)** | 0.586 | 0.59 | 0.74 | 0.75 | 0.26 | 24, 36, 43–47 |
+
+- **The visits have moved to the middle (34–41).** Over all entries, reading 34 and 37–40 goes with +7 to +10 points, and reading 43–46 goes with −9 to −10. Several top-10 entries read only 34–40 (mingly, Ruikai Peng, Residual Scream). ekhadley dropped 45–47 on 11-30 and kept its score. Our entry reads 43–47, which is the pattern of the low entries.
+- **D was won by changing the lens, not the visits.** ekhadley went D 0.68 → 0.96 (11-28 → 11-29) and bhutagannadi went D 0.00 → 0.94, both with unchanged visits.
+- **Run times are 400–3,300 s,** so the top lenses are heavier than ours (441 s).
+
 ## Snapshot 2026-11-26 19:10 UTC (751 entries, 103 teams)
 
 Scores roughly doubled their margin over the starter in two days. The median entry per day went 0.665 (11-23), 0.724 (11-24), 0.773 (11-25), 0.826 (11-26). The official starter baseline is still listed at 0.662, from 11-23; it was not rerun.
