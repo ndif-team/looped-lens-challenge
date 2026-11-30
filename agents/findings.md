@@ -53,3 +53,10 @@ Pass rates are by exact match, over the mean of families.
 - **Search over late visits (40–47), active lens:** visits 44, 45 and 47 at the read position plus 46 at the `?` maximize the worse of the two held-out halves. The halves score 0.676 and 0.727, all chat prompts 0.703, against 0.550 for the starter.
   - By family: shift1 1.00, instrument 0.79, country 0.93, hop_country 1.00, sport 1.00, arith2 0.47, shift2 0.30, arith1 0.13.
   - This is lens v1 (`submission/main.py`, branch `version1`).
+- **Middle visits (30–42) do not help a read-the-page lens** (2026-11-30, `research/mid_lens.py`, log in `research/data/mid_lens.log`; one trained lens per visit, 2,071 training questions, read position). Pass rates, one readout alone, on held-out families / dev chat:
+  - **the logit lens** reads almost nothing at 30–42 (0.00–0.26 held-out, mostly ≈ 0; 0.00–0.33 dev chat). Visits 37–39 and 42 are exactly 0. It only starts to read at 43 (0.34 / 0.41).
+  - **the trained lens** learns the trained families (dev chat 0.66–0.82 at 32–42) but **not unseen ones** (held-out 0.03–0.12 at 30–42, against 0.20–0.27 at 43–47).
+  - **Designs:** the leaders' set 34, 36, 38, 39, 40 scores held-out 0.24 (logit) / 0.14 (trained), against **0.56 for v8**. Adding trained 34, 36, 39 to the logit lens at 43–46 ties v8 on held-out (0.560) and adds dev chat 0.75 → 0.80.
+  - A greedy search over (visit, lens) pairs finds nothing better than v8 on held-out families (best 0.52, against 0.56).
+  - **Reading:** the leaders' advantage at 34–41 comes from their lens type (run-on: the model's own later layers run inside the readout, `agents/methods.md`), not from the visits. For a lens that decodes the state directly, the late visits 43–47 stay the right place.
+- **A trained readout alone is weak on unseen families even late:** at 44 the trained lens scores held-out 0.23 against 0.46 for the logit lens, dev chat 0.89 against 0.52. It overfits the families it was trained on, which is why one trained vote among logit votes (v7, v8) works and a set of trained votes (v5) fails on A.
