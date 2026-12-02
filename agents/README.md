@@ -8,6 +8,7 @@ Notes that agents (Claude Code, Cursor, …) keep while working on this entry, s
 | [`methods.md`](methods.md) | How other teams build their lenses, from their public write-ups (waka.mx/loops/state, interpretune's issue and HF cards), the run-on controversy, and what it means for us. |
 | [`run-on-lens.md`](run-on-lens.md) | What building a run-on lens would take: the exact method, the swap-test evidence, the compute, data and entry changes we would need, and the options. |
 | [`versions.md`](versions.md) | **Every version of our entry in one place:** design, branch and commit, leaderboard scores, and the lesson from each. Add each new version here. |
+| [`submissions.md`](submissions.md) | One row per submission, appended by `research/submit_entry.sh`. |
 | [`findings.md`](findings.md) | What we know about Inkling 2 Mini and about lenses on it, with the evidence for each claim. |
 | [`research.md`](research.md) | **For people.** What we are doing, in plain words: the forward pass, what a lens is, the answer lens and why, how scoring works, the rules, a glossary, and the user's questions with answers. Keep it free of code references, and add new questions and answers at the bottom. |
 | [`technical-notes.md`](technical-notes.md) | **For agents.** The same topics at code level: which files and functions do what, the answer-lens pipeline, and the scoring code. |
