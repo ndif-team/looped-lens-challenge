@@ -32,3 +32,28 @@ Plan: `~/.claude/plans/pasted-content-id-efce-here-n-wise-cosmos-of-404b6ebd-c7a
 - **Next:**
   - build the entry in a separate worktree, because the training chains (42, 43, 45) read `submission/lenses.py` from disk;
   - re-score when 43 and 45 finish overnight.
+
+## 12-02: the overnight run, visits 42 and 43, and the coda lens at the read position
+
+- **The overnight stall:** the Mac deep-slept on battery with the lid closed, which froze training and orphaned NDIF jobs. Visits 42 and 43 sat at step 360 from 23:00 to 10:14.
+  - `caffeinate` cannot prevent sleep with the lid closed on battery.
+  - A supervisor (`$CLAUDE_JOB_DIR/tmp/supervise.sh`) restarts a visit after 20 min without a step.
+- **Visits 42 and 43, at the `?` after 800 steps:**
+
+  | Visit | Coda lens alone (held-out / dev chat / dev plain) | Swap audit, held-out: donor vs host |
+  |---|---|---|
+  | 42 | 0.517 / 0.958 / 0.958 | 0.07 vs 0.21 |
+  | 43 | 0.666 / 0.989 / 0.973 | 0.31 vs 0.07 |
+
+  - **C42 fails the swap audit:** it names the host more often than the donor, i.e. it re-answers the prompt. Exclude it.
+  - Best design at the `?` (including 42): F42 C43 F46 L47, 0.785 / 0.939 / 0.908.
+- **The visit-46 coda lens at the read position** (`ndif_coda_eval.py --at read`, results in `research/data/coda_eval_read`):
+
+  | Design (read position) | Held-out | Dev chat | Dev plain |
+  |---|---|---|---|
+  | logit 36, 43–47 | 0.556 | 0.512 | 0.365 |
+  | logit 36, 43, 44, 45, 47 + C46 | 0.606 | 0.790 | 0.571 |
+  | C46 alone | 0.563 | 0.891 | 0.730 |
+
+  - Swap audit there: host 0.15 held-out, 0.06 dev. Weaker than at the `?`, but the lens still mostly reads the state.
+  - **The coda lens transfers to the read position, but adding it to the read-position logit set gives about v8's offline numbers** (v8: 0.590 / 0.777 / 0.575). v8's trained answer lens at 46 already gave that much, so this "option (b)" is not expected to beat v8's 0.586.

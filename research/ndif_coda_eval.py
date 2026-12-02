@@ -82,6 +82,8 @@ def main():
     parser.add_argument("--split", nargs="+", default=["heldout", "dev"])
     parser.add_argument("--per-request", type=int, default=20)
     parser.add_argument("--limit", type=int, default=0, help="only the first N questions (a quick check)")
+    parser.add_argument("--at", choices=["qmark", "read"], default="qmark",
+                        help="the position: the last ? (as trained), or the read position (results go to research/data/coda_eval_read)")
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
     model = TransformersModel(MODEL_ID)
@@ -97,7 +99,8 @@ def main():
         qfile, sdir = SPLITS[split]
         questions = {q["id"]: q for q in map(json.loads, open(HERE / "data" / qfile))}
         rows, visits = load_states(HERE / "data" / sdir, questions)
-        state = {r["id"]: r["x"][visits.index(args.visit), 1] for r in rows}  # at the "?" (or read position)
+        column = 1 if args.at == "qmark" else 0  # collected states: 0 = read position, 1 = the "?"
+        state = {r["id"]: r["x"][visits.index(args.visit), column] for r in rows}
         ids_list = [r["id"] for r in rows]
         if args.limit:
             ids_list = ids_list[: args.limit]
@@ -119,7 +122,8 @@ def main():
             for qid in chunk:
                 q = questions[qid]
                 ids = tokenizer(q["model_input"], add_special_tokens=False)["input_ids"]
-                batch.append((torch.tensor([ids]), question_end(tokenizer, ids, q["read_position"]), state[donors[qid]]))
+                pos = question_end(tokenizer, ids, q["read_position"]) if args.at == "qmark" else q["read_position"]
+                batch.append((torch.tensor([ids]), pos, state[donors[qid]]))
             for attempt in range(3):
                 try:
                     got = read_batch(model, junk, args.visit, weights, batch)
@@ -132,8 +136,10 @@ def main():
             for qid, (coda, plain, swapped) in zip(chunk, got):
                 results[qid] = {"coda": coda, "plain": plain, "swap": swapped, "donor": donors[qid]}
             print(f"v{args.visit} {split}: {len(results)}/{len(ids_list)} in {time.monotonic() - began:.0f}s", flush=True)
-        torch.save({"visit": args.visit, "steps": steps, "results": results}, OUT / f"v{args.visit}-{split}.pt")
-        print(f"saved {OUT / f'v{args.visit}-{split}.pt'} (lens after {steps} steps)", flush=True)
+        out = (OUT if args.at == "qmark" else OUT.parent / "coda_eval_read") / f"v{args.visit}-{split}.pt"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"visit": args.visit, "steps": steps, "at": args.at, "results": results}, out)
+        print(f"saved {out} (lens after {steps} steps)", flush=True)
 
 
 if __name__ == "__main__":

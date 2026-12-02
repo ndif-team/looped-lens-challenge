@@ -42,6 +42,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--w", type=float, nargs="+", default=[0.5, 1.0, 2.0])
     parser.add_argument("--max", type=int, default=5)
+    parser.add_argument("--dir", default=str(EVAL), help="results directory (coda_eval_read for the read position)")
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
     cache = {}
@@ -49,7 +50,7 @@ def main():
     for f in ("broad/heldout.jsonl", "dev/questions.jsonl"):
         qs.update({q["id"]: q for q in map(json.loads, open(HERE / "data" / f))})
     data = {}
-    for f in sorted(EVAL.glob("v*-*.pt")):
+    for f in sorted(Path(args.dir).glob("v*-*.pt")):
         d = torch.load(f)
         data.setdefault(f.stem.split("-", 1)[1], {})[d["visit"]] = d
     trained = sorted(set.intersection(*(set(v) for v in data.values())))
