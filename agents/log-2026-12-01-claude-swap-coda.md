@@ -57,3 +57,18 @@ Plan: `~/.claude/plans/pasted-content-id-efce-here-n-wise-cosmos-of-404b6ebd-c7a
 
   - Swap audit there: host 0.15 held-out, 0.06 dev. Weaker than at the `?`, but the lens still mostly reads the state.
   - **The coda lens transfers to the read position, but adding it to the read-position logit set gives about v8's offline numbers** (v8: 0.590 / 0.777 / 0.575). v8's trained answer lens at 46 already gave that much, so this "option (b)" is not expected to beat v8's 0.586.
+
+## 12-02 15:00: visit 45, and all five lenses compared (at the `?`)
+
+- **C45** (600 steps): held-out 0.681, dev chat 0.899, dev plain 0.811. Swap audit, held-out: donor 0.37, host 0.11 (passes).
+- **Swap audit, held-out donor vs host:** v42 0.07 vs 0.20 (**fails**), v43 0.31 vs 0.07, v44 0.31 vs 0.10, v45 0.37 vs 0.11, v46 0.51 vs 0.06.
+- **Best designs with v42, which is excluded:** F42 C43 F46 L47, 0.777 / 0.939 / 0.916.
+- **Best designs without v42:**
+
+  | Design | Held-out | Dev chat | Dev plain |
+  |---|---|---|---|
+  | C43 C45 F46 | 0.751 | 0.945 | 0.894 |
+  | L45 F46 L47 | 0.758 | 0.731 | 0.707 |
+  | F46 alone (v9) | 0.754 | 0.770 | 0.777 |
+
+- **Caveat:** every one of these is read at the `?`, like v9 (offline 0.75 / 0.77 / 0.78, leaderboard 0.455).
