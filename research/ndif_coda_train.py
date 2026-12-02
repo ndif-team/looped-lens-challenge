@@ -27,7 +27,9 @@ every session, and the next session starts from them, so a failed request costs 
 import argparse
 import json
 import random
+import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -136,6 +138,7 @@ def main():
     parser.add_argument("--weight-decay", type=float, default=0.1)
     parser.add_argument("--lam", type=float, default=1.0)
     parser.add_argument("--swap", type=float, default=0.5)
+    parser.add_argument("--session-timeout", type=int, default=900, help="seconds before a session is abandoned and retried")
     parser.add_argument("--pilot", action="store_true", help="20 steps at batch 8, in one session; saves nothing")
     args = parser.parse_args()
     if args.pilot:
@@ -167,12 +170,26 @@ def main():
         rows = schedule(items, steps, args.batch, args.swap, rng)
         began = time.monotonic()
         for attempt in range(3):
-            try:
-                init, losses = run_session(model, layer, rows, args.batch, init, args.lr, args.weight_decay, args.lam)
+            # A watchdog: NDIF has left jobs "dispatched" for hours with no answer (12-01 22:57).
+            # A session that has not answered in --session-timeout seconds is abandoned (its thread
+            # is left behind) and retried from the same weights.
+            box = {}
+
+            def work():
+                try:
+                    box["result"] = run_session(model, layer, rows, args.batch, init, args.lr, args.weight_decay, args.lam)
+                except BaseException as error:  # reported below
+                    box["error"] = error
+
+            worker = threading.Thread(target=work, daemon=True)
+            worker.start()
+            worker.join(timeout=args.session_timeout)
+            if "result" in box:
+                init, losses = box["result"]
                 break
-            except Exception as error:  # an NDIF error: retry the session from the same weights
-                print(f"session failed (attempt {attempt + 1}): {type(error).__name__}: {str(error)[-400:]}", flush=True)
-                time.sleep(30 * (attempt + 1))
+            reason = f"no answer after {args.session_timeout}s" if worker.is_alive() else f"{type(box['error']).__name__}: {str(box['error'])[-400:]}"
+            print(f"session failed (attempt {attempt + 1}): {reason}", flush=True)
+            time.sleep(30 * (attempt + 1))
         else:
             sys.exit("three failed sessions; the saved weights are kept")
         seconds = time.monotonic() - began
@@ -195,3 +212,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    sys.stdout.flush()
+    os._exit(0)  # an abandoned session's thread must not keep the process alive
