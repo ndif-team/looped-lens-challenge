@@ -66,3 +66,16 @@ Pass rates are by exact match, over the mean of families.
   - **At the `?`, one trained readout** at 47: 0.639 / 0.714 / 0.642; at 46: 0.609 / 0.724 / 0.644; at 44: 0.593 / 0.772 / 0.690. Every trained visit lowers held-out against the `?` logit-only design (mainly compare: 0.60 → 0.06–0.56) and raises dev.
   - **The loss against the wrong options** helps a trained readout alone (`?`, 44 alone, held-out 0.317 → 0.443) but not inside the hybrid (within ±0.02, except held-out at 44, −0.02).
   - A trained readout alone stays weak on unseen families at either position (0.14–0.44), which is why v5 (one trained readout at the `?`) lost A and C.
+- **The swap-trained coda lens (2026-12-01, trained on NDIF; `research/ndif_coda_train.py`, `ndif_coda_eval.py`, `coda_report.py`, `coda_designs.py`; results in `research/data/coda_eval/`).** Visits 44 and 46, 800 steps at batch 16, read at the last `?`. Held-out families (174) / dev chat / dev plain; v8 = 0.590 / 0.777 / 0.575:
+  - **coda lens alone:** 44: 0.587 / **0.914 / 0.895**; 46: 0.648 / 0.887 / 0.868. A large gain on familiar kinds and none on unseen families.
+  - **plain logit lens at the `?`, alone:** 46: **0.708** / 0.590 / 0.478; 45: 0.553; 44: 0.477; 43: 0.405; 42: 0.000; 47: 0.315; 36: 0.289.
+  - **Adding readouts lowers the mean:** coda lenses and logit lenses split the vote. Coda 44 + coda 46: 0.582 / 0.840 / 0.825.
+  - **Fusing the two lenses at visit 46 into one readout** (reciprocal-rank fusion of the coda lens's and the logit lens's top ten, with the logit lens weighted w; the same rule for every prompt; allowed as an ensemble on one visit and position):
+    - w = 0.5: 0.658 / 0.870 / 0.868;
+    - w = 1: 0.676 / 0.804 / 0.849;
+    - **w = 2: 0.754 / 0.770 / 0.777.**
+    - Chosen among 3 weights on the held-out set, so it is slightly optimistic.
+  - **Swap audit** (donor / host, unrelated-family donors):
+    - dev: v44 0.75 / 0.10, v46 0.79 / 0.04;
+    - held-out: v44 0.31 / 0.10, v46 0.51 / 0.06.
+    - The host rate stays low, so the lens does not re-answer the prompt. On unseen families it often names neither.

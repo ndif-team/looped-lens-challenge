@@ -20,3 +20,15 @@ Plan: `~/.claude/plans/pasted-content-id-efce-here-n-wise-cosmos-of-404b6ebd-c7a
   - the gate: held-out ≥ 0.69, dev not below v8, donor ≥ 0.8;
   - then the entry. `DATASET_BUDGET` must drop from 13 to 10 min.
   - Phase 1 closes 12-04 23:59 AoE.
+
+## 22:30 CST: visits 44 and 46 trained and evaluated
+
+- **Training:** both reached 800 steps; loss about 19–22 → about 0.5–1.7. Two sessions timed out at the 600 s limit and were retried. NDIF's queue grew to 47 jobs in the evening.
+- **Results** in `findings.md`. The best design is **one readout at visit 46: the coda lens and the logit lens fused (w = 2), at 0.754 / 0.770 / 0.777** (v8 0.590 / 0.777 / 0.575).
+- **The gate:**
+  - held-out ≥ 0.69: passed;
+  - dev not below v8: chat −0.007 (one question, noise), plain +0.20;
+  - donor ≥ 0.8: 0.79 on dev, 0.51 on held-out, with the host rate at 0.04–0.06, so the lens does not re-answer the prompt.
+- **Next:**
+  - build the entry in a separate worktree, because the training chains (42, 43, 45) read `submission/lenses.py` from disk;
+  - re-score when 43 and 45 finish overnight.

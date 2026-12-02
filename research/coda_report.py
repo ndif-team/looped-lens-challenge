@@ -64,7 +64,7 @@ def main():
         s = score(design)
         return f"{sum(s.values()) / len(s):.3f}  " + "  ".join(f"{k} {v:.3f}" for k, v in s.items())
 
-    keys = sorted(next(iter(tables.values()))[0], key=lambda k: (k[1], k[0]))
+    keys = sorted(set.intersection(*(set(t) for t, *_ in tables.values())), key=lambda k: (k[1], k[0]))  # readouts every split has
     print("\n== each readout alone (mean, then each split)")
     for k in keys:
         print(f"  {k[0]}{k[1]:<3} {fmt([k])}")
@@ -76,6 +76,8 @@ def main():
         "coda (trained) + logit at the rest": [("C" if v in trained else "L", v) for v in [36, 42, 43, 44, 45, 46, 47]],
     }
     for label, d in designs.items():
+        if not set(d) <= set(keys):
+            continue
         print(f"  {label:<38} {fmt(d)}")
     print("\n== greedy (one readout per visit, at most 10)")
     chosen = []
