@@ -422,3 +422,81 @@ Most of the top teams use a different kind of lens from ours. Details and source
   - So they may be re-asking the model rather than reading the page.
   - It is allowed by today's rules, but the organizers may audit for it.
   - We should ask on the Discord before copying it.
+
+**What would it take for us to build a run-on lens? (asked 2026-11-30)**
+The full answer is in `agents/run-on-lens.md`. In short:
+- **What it is:** at a middle visit (36–40), we nudge the page with a small trained change, put it
+  back, and let the model finish its own thinking. The model's final word is the readout. With no
+  nudge, it is just the model's own answer, so all the "reading" comes from the nudge.
+- **What we would need:**
+  - A rented graphics card big enough for the whole model (about $30–80 for a few days). The
+    nudge is trained by passing a signal backwards through the model's last layers. NDIF does not
+    allow that, and our laptop cannot hold the model.
+  - About 10,000 practice questions that the model itself answers correctly, including the newer
+    kinds: misspelled words, rhymes and "keep a word in mind".
+  - A new version of our entry that runs each question five times side by side, once per visit,
+    each with its own nudge.
+  - Our own "swap test" before submitting.
+- **The catch:** the teams that invented it measured it themselves. When one question's page is
+  swapped into another question, the lens still answers the other question. So it re-asks the
+  model rather than reading the page.
+  - It is allowed today, but it may fail the final audit.
+  - The honest version trains the nudge on swapped pages, so it must follow the page.
+- **Time:** Phase 1 ends 4 December, and our *last* submission is the one that counts, so we
+  should ask the organizers before building it.
+
+**How much computing power does a run-on lens need? (asked 2026-11-30)**
+- **One large rented graphics card (80 GB), for about 10–20 hours in total, roughly $25–80.**
+  The model needs about 53 GB just to sit in memory, more than our laptop's 48 GB.
+- **Most of that time:** about 3–6 hours of training (five small nudges, one per visit), 1–2
+  hours checking which of our questions the model answers correctly, and about an hour of
+  testing. The rest is a margin for fixing problems.
+- **Running the entry costs us nothing extra:** it still runs on NDIF, just five times as much
+  work per question.
+- These are estimates from the model's size. A one-hour trial on the rented card would confirm them.
+
+**Do most teams use run-on lenses? (asked 2026-11-30)**
+- **Among the top 30, almost certainly yes.**
+  - Half of them read *only* middle visits, never the last layers. A lens that only reads a
+    middle page cannot score 100% on datasets A and B. We tried, and got about 0.2.
+  - Unless the model finishes the thinking inside each readout, that score is out of reach.
+- **Across all 149 teams, no.** Most teams still use lenses like ours, and they sit below about
+  0.75.
+- **The clearest sign is dataset D.** It is the dataset whose answer is never written. The top
+  31 teams score 0.76–0.96 there, while lenses like ours score 0.2–0.4.
+- **One team shows it directly:** it went from 0.28 to 0.83 on D overnight while reading exactly
+  the same visits. Only the kind of lens changed.
+- **Only three teams have said publicly that they use run-on lenses.** For the rest it is our
+  inference.
+
+**What does the Discord discussion of 12-02 tell us? (asked 2026-12-03)**
+- **Most participants now agree that the top "restart" lenses mostly re-read the question.** They
+  do not read the model's thoughts. They are allowed, but they are under suspicion.
+- **Ours is on the defensible side.** When we swap in another question's state, our lens follows
+  that state, not the question on the page.
+- **Some intermediates may be unreadable.** One participant found that in two-step questions the
+  middle fact is passed along as a pointer, not as a word. No word-reading lens can see a pointer,
+  so a low score on dataset D is partly expected.
+- **Fewer, better readouts beat many.** This matches what we measured.
+
+
+**How did the swap-coda training work on NDIF's machines? (asked 2026-12-03)**
+- **The model never left NDIF.** We cannot download Inkling 2 Mini's weights, so the training ran
+  where the model lives. Our laptop only sent instructions and received the result.
+- **What was trained was tiny.** The model itself stayed frozen. We trained a small add-on,
+  about 150,000 numbers, against the model's 3 billion or so. It nudges the model's state at one
+  layer before the model finishes its own last layers.
+- **One step:** NDIF ran the model on 16 of our questions, measured how far the readout was from
+  the right intermediate, worked backwards through the model to see which way to nudge the add-on,
+  and nudged it. Half of the questions had another question's state swapped in, so the add-on had
+  to read the state, not re-answer the question.
+- **30 steps per trip.** Each trip carried our current add-on to NDIF, ran 30 steps there, and
+  brought the improved add-on back, about 5 minutes per trip. We saved it after every trip, so a
+  failed trip cost only those 5 minutes.
+- **Why trips and not one long run:** NDIF stops any job after 10 minutes, and limits each
+  account to 120 minutes of model time per hour.
+- **What it took:** about 130 trips for the five visits, run two at a time, roughly 9 hours of
+  actual training spread over a day and a half.
+- **What went wrong:** the laptop slept overnight with its lid closed, which cut every
+  connection, and NDIF sometimes lost or timed out a job. A small watchdog restarted any visit
+  that made no progress for 20 minutes, from its last saved copy.
