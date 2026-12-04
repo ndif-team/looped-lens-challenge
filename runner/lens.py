@@ -18,20 +18,81 @@ The readouts go to ``$OUTPUT_DIR/readouts.jsonl``.
 from __future__ import annotations
 
 import importlib
+import inspect
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
-import nnsight
-import torch
 import yaml
-from nnsight import TransformersModel
-from transformers import AutoTokenizer
+
+# nnsight, torch and transformers are imported where they are used: the runner imports this
+# module to check an entry before it starts anything, and that check needs none of them.
 
 MAX_LAYERS = 10  # layer visits read per question
 MAX_TOKENS = 10  # tokens taken from the lens per visit
 QUESTIONS_PER_REQUEST = 100  # one NDIF request runs this many forward passes
+
+
+class EntryError(ValueError):
+    """What is wrong with a submission.yaml, in words for the participant who wrote it."""
+
+
+def _shown(value) -> str:
+    text = repr(value)
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def load_entry(path: Path) -> tuple[str, list[int]]:
+    """Read a ``submission.yaml``: the lens as ``module.function`` and the layer visits it reads.
+
+    Raises ``EntryError`` naming the mistake when the file is not a usable entry. Nothing of the
+    submission is imported or run here, so an entry can be checked before it is uploaded or
+    started. Whether the module really holds the function is for ``load_lens`` to find out.
+    """
+    path = Path(path)
+    try:
+        entry = yaml.safe_load(path.read_text())
+    except (yaml.YAMLError, UnicodeDecodeError) as error:
+        raise EntryError(f"not valid YAML: {' '.join(str(error).split())}") from None
+    if not isinstance(entry, dict):
+        raise EntryError("it needs two entries, lens and layers")
+    for key in ("lens", "layers"):
+        if key not in entry:
+            raise EntryError(f"there is no {key} entry (found: {', '.join(map(str, entry)) or 'nothing'})")
+    lens, layers = entry["lens"], entry["layers"]
+
+    if not isinstance(lens, str) or not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)+", lens):
+        raise EntryError(f"lens must be module.function, such as lenses.logit_lens, not {_shown(lens)}")
+    module = lens.rpartition(".")[0].replace(".", "/")
+    if not (path.parent / f"{module}.py").is_file() and not (path.parent / module / "__init__.py").is_file():
+        raise EntryError(f"lens names {lens}, but the submission has no {module}.py")
+
+    if not isinstance(layers, list):
+        raise EntryError(f"layers must be a list of layer visits, such as [12, 24, 36], not {_shown(layers)}")
+    wrong = [visit for visit in layers if type(visit) is not int or visit < 0]
+    if wrong:
+        raise EntryError(f"layers must be whole numbers from 0 up, not {', '.join(map(_shown, wrong))}")
+    if not 0 < len(layers) <= MAX_LAYERS:
+        raise EntryError(f"layers lists {len(layers)} layer visits; a lens reads 1 to {MAX_LAYERS}")
+    if layers != sorted(set(layers)):
+        raise EntryError(f"layers must be in ascending order with no layer visit twice, not {layers}")
+    return lens, layers
+
+
+def load_lens(lens: str):
+    """Import the function an entry names, from the submission in the working directory. An
+    error the submission's own module raises while it is imported is left as it is."""
+    module_name, _, name = lens.rpartition(".")
+    module = importlib.import_module(module_name)
+    function = getattr(module, name, None)
+    if not callable(function):
+        where = os.path.relpath(module.__file__) if getattr(module, "__file__", None) else module_name
+        defined = sorted(n for n, v in vars(module).items() if inspect.isfunction(v) and v.__module__ == module_name and not n.startswith("_"))
+        problem = f"{name} is not a function in {where}" if hasattr(module, name) else f"{where} has no {name}"
+        raise EntryError(f"lens names {lens}, but {problem}. Its functions: {', '.join(defined) or 'none'}")
+    return function
 
 
 def visit_address(config, visit: int) -> tuple[int, int]:
@@ -43,8 +104,9 @@ def visit_address(config, visit: int) -> tuple[int, int]:
     """
     start, end, passes = config.loop_layer_index_start, config.loop_layer_index_end, config.loop_num_passes
     looped = end - start
-    if not 0 <= visit < config.num_hidden_layers + looped * (passes - 1):
-        raise ValueError(f"there is no layer visit {visit}")
+    visits = config.num_hidden_layers + looped * (passes - 1)
+    if not 0 <= visit < visits:
+        raise EntryError(f"layers names layer visit {visit}, but the model has {visits} layer visits, numbered 0 to {visits - 1}")
     if visit < start:
         return visit, 0
     if visit < start + looped * passes:
@@ -77,6 +139,9 @@ def load(tokenizer) -> list[tuple[str, list[int], int]]:
 def read(model, lens, visits: list[int], questions: list) -> list:
     """One NDIF request: a forward pass per question, then the lens on each visit's state.
     Returns, for each question, the token ids the lens gave at each visit."""
+    import nnsight
+    import torch
+
     addresses = [visit_address(model.config.text_config, visit) for visit in visits]
     inputs = [(torch.tensor([ids]), position) for _, ids, position in questions]
     best = []
@@ -101,14 +166,14 @@ def read(model, lens, visits: list[int], questions: list) -> list:
 
 
 def main(path: str) -> None:
+    lens_name, visits = load_entry(Path(path))
+    import nnsight
+    from nnsight import TransformersModel
+    from transformers import AutoTokenizer
+
     sys.path[0] = os.getcwd()  # it was this script's directory; the lens is a module of the submission
-    entry = yaml.safe_load(Path(path).read_text())
-    visits = entry["layers"]
-    if visits != sorted(set(visits)) or not 0 < len(visits) <= MAX_LAYERS:
-        raise ValueError(f"layers must be 1 to {MAX_LAYERS} different layer visits in ascending order, not {visits}")
-    module, _, name = entry["lens"].rpartition(".")
-    lens = getattr(importlib.import_module(module), name)
-    nnsight.register(sys.modules[module])  # the lens runs on NDIF, so its module is shipped with each request
+    lens = load_lens(lens_name)
+    nnsight.register(sys.modules[lens_name.rpartition(".")[0]])  # the lens runs on NDIF, so its module is shipped with each request
 
     dataset = os.environ["DATASET_NAME"]
     tokenizer = AutoTokenizer.from_pretrained(os.environ["MODEL_ID"])
@@ -121,8 +186,11 @@ def main(path: str) -> None:
                 readouts = [{"layer": visit, "tokens": token_strings(tokenizer, token_ids.tolist())} for visit, token_ids in zip(visits, per_visit)]
                 out.write(json.dumps({"id": question, "readouts": readouts}, ensure_ascii=False) + "\n")
             print(f"{dataset}: read {start + len(batch)} of {len(questions)} questions", flush=True)
-    print(f"{dataset}: wrote {len(questions)} questions at layer visits {visits} with {entry['lens']}")
+    print(f"{dataset}: wrote {len(questions)} questions at layer visits {visits} with {lens_name}")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    try:
+        main(sys.argv[1])
+    except EntryError as error:
+        sys.exit(f"{sys.argv[1]}: {error}")  # a mistake in the entry: say what it is, with no traceback

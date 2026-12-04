@@ -13,6 +13,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from runner.lens import EntryError, load_entry
+
 ENTRY_FILES = ("main.py", "main.ipynb", "submission.yaml")
 
 # Variables with this prefix configure the task around the method (upload URLs
@@ -60,11 +62,17 @@ def load_manifest(path: Path) -> tuple[list[Dataset], dict]:
 
 
 def find_entry(submission: Path) -> Path:
-    """The submission's entry file. Raises ``ValueError`` unless there is exactly one."""
+    """The submission's entry file. Raises ``ValueError`` unless there is exactly one, or when
+    it is a ``submission.yaml`` with a mistake in it."""
     found = [submission / name for name in ENTRY_FILES if (submission / name).is_file()]
     if len(found) != 1:
         have = ", ".join(p.name for p in found) or "neither"
         raise ValueError(f"a submission needs exactly one of {' or '.join(ENTRY_FILES)} at its top level (found {have})")
+    if found[0].suffix == ".yaml":
+        try:
+            load_entry(found[0])
+        except EntryError as error:
+            raise ValueError(f"{found[0].name}: {error}") from None
     return found[0]
 
 
