@@ -1,7 +1,8 @@
 """A token lens: a function the leaderboard calls on NDIF, once per layer visit it reads.
 
-``submission.yaml`` names the function and the layer visits. For each question the leaderboard
-runs the model once and then, after the forward pass, calls the function for each visit:
+``submission.yaml`` names the function and the layer visits. The leaderboard runs the model
+once per question. When those forward passes are over it wipes the prompts, and then calls the
+function for each visit:
 
     lens(model: TransformersModel, h: torch.Tensor, block_states: torch.Tensor, layer: int) -> torch.Tensor
 

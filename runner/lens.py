@@ -10,12 +10,13 @@ method's own process. The loop over the questions is ours, not the submission's.
 question in ``$DATASET_PATH/questions.jsonl`` this script runs the model once on NDIF and keeps
 what each of those visits is given at the question's read position. The model sets its state
 aside every few layers and starts a new block, so that is two things: the running state of the
-current block, and the states set aside by the blocks before it. After the forward pass, still
-on NDIF, the script calls ``lens(model, h, block_states, layer)`` once per visit. ``h`` is the
-running state, a tensor of shape [hidden]; ``block_states`` holds the states set aside, a tensor
-of shape [blocks, hidden]; and the function returns up to ten token ids, best first. The
-function is never given the prompt or another position, so it has nothing to run the model on
-again. The readouts go to ``$OUTPUT_DIR/readouts.jsonl``.
+current block, and the states set aside by the blocks before it. When the forward passes of a
+request are over, the script wipes the prompts and then, still on NDIF, calls
+``lens(model, h, block_states, layer)`` once per visit. ``h`` is the running state, a tensor of
+shape [hidden]; ``block_states`` holds the states set aside, a tensor of shape [blocks, hidden];
+and the function returns up to ten token ids, best first. The function is never given the
+prompt or another position, so it has nothing to run the model on again. The readouts go to
+``$OUTPUT_DIR/readouts.jsonl``.
 """
 
 from __future__ import annotations
@@ -139,9 +140,19 @@ def load(tokenizer) -> list[tuple[str, list[int], int]]:
     return questions
 
 
+def cleanup_inputs(inputs: list) -> None:
+    """Wipe the prompts of a request, on NDIF, once its forward passes are over. Each is
+    overwritten where it is, so that no reference to it still reads as a prompt, and the list
+    that held them is emptied."""
+    for ids, _ in inputs:
+        ids.zero_()
+    inputs.clear()
+
+
 def read(model, lens, visits: list[int], questions: list) -> list:
-    """One NDIF request: a forward pass per question, then the lens on each visit's states.
-    Returns, for each question, the token ids the lens gave at each visit."""
+    """One NDIF request, in three steps: a forward pass per question, the prompts wiped, then
+    the lens on each visit's states. Returns, for each question, the token ids the lens gave at
+    each visit."""
     import nnsight
     import torch
 
@@ -149,9 +160,10 @@ def read(model, lens, visits: list[int], questions: list) -> list:
     inputs = [(torch.tensor([ids]), position) for _, ids, position in questions]
     best = []
     with model.session(remote=True):
+        states = []
         for ids, position in inputs:
             with model.trace({"input_ids": ids, "attention_mask": torch.ones_like(ids)}) as tracer:
-                states = []
+                per_visit = []
                 for layer, run in addresses:
                     # A looped layer runs three times in this one forward pass; tracer.iter
                     # picks which of its runs the next read is taken from.
@@ -161,11 +173,16 @@ def read(model, lens, visits: list[int], questions: list) -> list:
                         # [batch, tokens, blocks, hidden]. Both are kept at the read position
                         # only, as [hidden] and [blocks, hidden].
                         given = model.model.language_model.layers[layer].inputs[0]
-                        states.append((given[0][0, position].detach(), given[1][0, position].detach()))
-            # The forward pass is over. The participant's lens is called here, on NDIF, once per
-            # layer visit. It gets that visit's states and nothing else of the question.
+                        per_visit.append((given[0][0, position].detach(), given[1][0, position].detach()))
+            states.append(per_visit)
+        
+        cleanup_inputs(inputs)
+        ids = position = None
+        
+        for question in states:
             per_visit = []
-            for (h, block_states), visit in zip(states, visits):
+            for (h, block_states), visit in zip(question, visits):
+                # The participant's lens is called here, on NDIF, once per layer visit.
                 token_ids = lens(model, h, block_states, visit)
                 per_visit.append(torch.as_tensor(token_ids).flatten()[:MAX_TOKENS].cpu())
             best.append(per_visit)
