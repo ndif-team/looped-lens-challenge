@@ -7,9 +7,10 @@ machine. It imports nothing else from this repository.
 
 The contract with a method
 --------------------------
-The submission directory holds exactly one entry file, ``main.py`` or
-``main.ipynb``. For each dataset it is started in a new process, with the
-submission directory as the working directory and these variables set:
+The submission directory holds exactly one entry file: ``main.py``,
+``main.ipynb``, or a ``submission.yaml`` naming a lens function for
+``runner/lens.py`` to call. For each dataset it is started in a new process, with
+the submission directory as the working directory and these variables set:
 
     DATASET_NAME   the dataset's name
     DATASET_PATH   a directory holding the dataset's input files

@@ -87,12 +87,28 @@ def test_log_tail_is_returned_only_when_revealing_errors(tmp_path, one):
 
 def test_a_submission_needs_exactly_one_entry_file(tmp_path, one):
     report = runner.run_submission(tmp_path / "inputs", one, tmp_path / "out", echo=False)
-    assert not report.ok and "exactly one of main.py or main.ipynb" in report.datasets[0].reason
+    assert not report.ok and "exactly one of main.py or main.ipynb or submission.yaml" in report.datasets[0].reason
 
     both = write(tmp_path / "s", "pass")
     (both / "main.ipynb").write_text("{}")
     with pytest.raises(ValueError, match="found main.py, main.ipynb"):
         runner.find_entry(both)
+
+
+def test_a_function_entry_is_run_by_our_script_in_the_submission_directory(tmp_path, one, monkeypatch):
+    """The real script needs NDIF, so a stand-in takes its place: what is tested is that a
+    submission.yaml is handed to runner/lens.py, with the submission as the working directory."""
+    standin = tmp_path / "runner" / "lens.py"
+    standin.parent.mkdir()
+    standin.write_text("import os, sys\nopen(os.environ['OUTPUT_DIR'] + '/out.txt', 'w').write(open(sys.argv[1]).read())\n")
+    monkeypatch.setattr(runner.run, "__file__", str(standin.with_name("run.py")))
+    submission = tmp_path / "s"
+    submission.mkdir()
+    (submission / "submission.yaml").write_text("lens: lenses.logit_lens\nlayers: [12, 47]\n")
+
+    report = runner.run_submission(submission, one, tmp_path / "out", echo=False)
+    assert report.ok, (tmp_path / "out/first.log").read_text()
+    assert "lenses.logit_lens" in (tmp_path / "out/first/out.txt").read_text()
 
 
 def test_notebook_entry_runs_in_this_interpreter(tmp_path, one):

@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-ENTRY_FILES = ("main.py", "main.ipynb")
+ENTRY_FILES = ("main.py", "main.ipynb", "submission.yaml")
 
 # Variables with this prefix configure the task around the method (upload URLs
 # and the like). They are never passed on to the method's process.
@@ -73,6 +73,9 @@ def _command(entry: Path) -> list[str]:
         # A notebook is executed by a small script of ours, run by file path so
         # the method's process does not need this package on its import path.
         return [sys.executable, str(Path(__file__).with_name("notebook.py")), entry.name]
+    if entry.suffix == ".yaml":
+        # The file names a lens function. Our script runs the model and calls it.
+        return [sys.executable, str(Path(__file__).with_name("lens.py")), entry.name]
     return [sys.executable, entry.name]
 
 

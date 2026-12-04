@@ -1,50 +1,39 @@
-"""A token lens, written as functions that run inside an NDIF trace.
+"""A token lens: a function the leaderboard calls on NDIF, once per layer visit it reads.
 
-A lens here takes ``h``, the state entering one layer visit at the read position (a tensor of
-shape [hidden]), and returns scores over the vocabulary ([vocabulary]). Everything in these
-functions executes on NDIF; only the top ten token ids per visit are sent back.
+``submission.yaml`` names the function and the layer visits. For each question the leaderboard
+runs the model once and then, after the forward pass, calls the function for each visit:
+
+    lens(model, h, layer) -> up to ten token ids, best first
+
+``h`` is the state entering the visit at the question's read position: a tensor of shape
+[hidden], on the model's device and in its dtype. ``layer`` is the visit's number, 0 to 47.
+``model`` is the model on NDIF: its modules can be called (``model.lm_head(x)``), its weights
+cannot be read. The function is not given the prompt or any other position.
+
+Everything in this module executes on NDIF, so it can import only what NDIF has: the standard
+library, torch, numpy, transformers and nnsight among others.
 """
 
 
-def layers(model):
-    """The decoder layers: 24 of them, of which 6 to 17 run three times per forward pass."""
-    return model.model.language_model.layers
-
-
-def visit_address(config, visit: int) -> tuple[int, int]:
-    """Where a layer visit happens: which layer, and which of that layer's runs (0, 1 or 2).
-
-    One token passes through 48 visits, numbered 0 to 47 in the order they run: layers 0-5 once,
-    then layers 6-17 three times over, then layers 18-23 once. ``config`` is the model's text
-    configuration, which holds those numbers.
-    """
-    start, end, passes = config.loop_layer_index_start, config.loop_layer_index_end, config.loop_num_passes
-    looped = end - start
-    if not 0 <= visit < config.num_hidden_layers + looped * (passes - 1):
-        raise ValueError(f"there is no layer visit {visit}")
-    if visit < start:
-        return visit, 0
-    if visit < start + looped * passes:
-        return start + (visit - start) % looped, (visit - start) // looped
-    return visit - looped * (passes - 1), 0
-
-
-def logit_lens(model, h):
+def logit_lens(model, h, layer):
     """The model's own final norm and unembedding, applied early. No trained weights.
 
     The model also soft-caps its logits, which does not change their order, so it is left out.
     """
-    return model.lm_head(model.model.language_model.norm(h))
+    scores = model.lm_head(model.model.language_model.norm(h))  # [vocabulary]
+    return scores.float().topk(10).indices
 
 
 def fetch(repository: str, filename: str, token: str | None = None) -> dict:
-    """A lens's published weights, downloaded by NDIF itself: a dict of tensors.
+    """A lens's published weights, downloaded by NDIF itself: a dict of tensors on the CPU.
 
     The starter lens has no weights and does not call this. A lens that does publishes them to
-    the Hugging Face Hub as a safetensors file and calls this at the top of the session, before
-    any trace, so that they are fetched once per request and never travel in it. The file is read
-    straight into memory and nothing is left on NDIF's disk. NDIF has no Hugging Face token of
-    its own, so a private repository needs yours passed as ``token``.
+    the Hugging Face Hub as a safetensors file. Its function calls this the first time it runs
+    and keeps the result in a variable of this module, which lasts for one NDIF request, so the
+    weights are fetched once per request and never travel in it. The file is read straight into
+    memory and nothing is left on NDIF's disk. NDIF has no Hugging Face token of its own, so a
+    private repository needs yours passed as ``token``: read it from the environment at the top
+    of this module (``os.environ.get("HF_TOKEN")``), which runs on your side of the request.
     """
     import urllib.request
 

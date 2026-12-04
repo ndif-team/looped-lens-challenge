@@ -69,11 +69,9 @@ def made_up_competition(question_sets) -> comp.Competition:
 
 @pytest.fixture
 def standin_submission(tmp_path) -> Path:
-    """A working submission directory that calls no model: the stand-in lens plus the real
-    plumbing module from submission/. It needs the model's tokenizer."""
-    submission = Path(shutil.copytree(FIXTURES / "standin", tmp_path / "submission"))
-    shutil.copy(ROOT / "submission" / "questions.py", submission / "questions.py")
-    return submission
+    """A working submission directory that calls no model: the stand-in lens and its question
+    plumbing. It needs the model's tokenizer."""
+    return Path(shutil.copytree(FIXTURES / "standin", tmp_path / "submission"))
 
 
 @pytest.fixture
