@@ -167,12 +167,13 @@ def read(model, lens, visits: list[int], questions: list) -> list:
 
 def main(path: str) -> None:
     lens_name, visits = load_entry(Path(path))
+    sys.path[0] = os.getcwd()  # it was this script's directory; the lens is a module of the submission
+    lens = load_lens(lens_name)  # before the slow imports, so that a mistake here shows at once
+
     import nnsight
     from nnsight import TransformersModel
     from transformers import AutoTokenizer
 
-    sys.path[0] = os.getcwd()  # it was this script's directory; the lens is a module of the submission
-    lens = load_lens(lens_name)
     nnsight.register(sys.modules[lens_name.rpartition(".")[0]])  # the lens runs on NDIF, so its module is shipped with each request
 
     dataset = os.environ["DATASET_NAME"]

@@ -7,10 +7,10 @@ machine. It imports nothing else from this repository.
 
 The contract with a method
 --------------------------
-The submission directory holds exactly one entry file: ``main.py``,
-``main.ipynb``, or a ``submission.yaml`` naming a lens function for
-``runner/lens.py`` to call. For each dataset it is started in a new process, with
-the submission directory as the working directory and these variables set:
+The submission directory holds an entry file, ``submission.yaml``, naming a
+lens function and the layer visits it reads. For each dataset ``runner/lens.py``
+is started on it in a new process, with the submission directory as the working
+directory and these variables set:
 
     DATASET_NAME   the dataset's name
     DATASET_PATH   a directory holding the dataset's input files
@@ -24,6 +24,6 @@ A run succeeds when the process exits 0 and ``OUTPUT_DIR`` is not empty. What
 the files in it mean is for the evaluator to decide.
 """
 
-from runner.run import ENTRY_FILES, Dataset, DatasetRun, RunReport, find_entry, load_manifest, run_submission
+from runner.run import ENTRY_FILE, Dataset, DatasetRun, RunReport, find_entry, load_manifest, run_submission
 
-__all__ = ["ENTRY_FILES", "Dataset", "DatasetRun", "RunReport", "find_entry", "load_manifest", "run_submission"]
+__all__ = ["ENTRY_FILE", "Dataset", "DatasetRun", "RunReport", "find_entry", "load_manifest", "run_submission"]

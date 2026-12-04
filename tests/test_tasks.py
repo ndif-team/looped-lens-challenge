@@ -111,10 +111,8 @@ def test_runner_task_hands_its_outputs_to_the_evaluator_task(bucket, standin_sub
     assert results["message"].startswith("Passed 1 of 6 questions.") and results["message"].endswith("Layers read: 12, 47.")
 
 
-def test_a_failed_run_reports_no_log_and_scores_as_unusable(bucket, tmp_path, made_up_competition):
-    submission = tmp_path / "submission"
-    submission.mkdir()
-    (submission / "main.py").write_text("import os; print(open(os.environ['DATASET_PATH'] + '/questions.jsonl').read()); raise RuntimeError('the lens crashed')\n")
+def test_a_failed_run_reports_no_log_and_scores_as_unusable(bucket, tmp_path, made_up_competition, standin):
+    submission = standin(tmp_path / "submission", "import os; print(open(os.environ['DATASET_PATH'] + '/questions.jsonl').read()); raise RuntimeError('the lens crashed')")
     report, results = run_both_tasks(bucket, submission, tmp_path, made_up_competition)
 
     assert not report["ok"] and report["datasets"][0]["reason"] == "exited with code 1"

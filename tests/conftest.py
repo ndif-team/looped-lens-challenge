@@ -69,15 +69,28 @@ def made_up_competition(question_sets) -> comp.Competition:
 
 @pytest.fixture
 def standin_submission(tmp_path) -> Path:
-    """A working submission directory that calls no model: the stand-in lens and its question
-    plumbing. It needs the model's tokenizer."""
+    """A working submission directory that calls no model: the stand-in lens, run by the
+    runner's real script. It needs the model's tokenizer."""
     return Path(shutil.copytree(FIXTURES / "standin", tmp_path / "submission"))
 
 
 @pytest.fixture
-def any_submission(tmp_path) -> Path:
+def standin():
+    """Make a directory a submission that runs ``source`` and nothing else. The entry names a
+    module holding ``source``; the runner's script imports it to find the lens, and the module
+    ends the process there, before the model is reached. For tests of how a run is started and
+    reported, which need no lens."""
+
+    def write(submission: Path, source: str = "") -> Path:
+        submission.mkdir(exist_ok=True)
+        (submission / "submission.yaml").write_text("lens: standin.lens\nlayers: [12, 47]\n")
+        (submission / "standin.py").write_text(source + "\nraise SystemExit\n")
+        return submission
+
+    return write
+
+
+@pytest.fixture
+def any_submission(tmp_path, standin) -> Path:
     """A directory that packages as a submission; what it does when run does not matter."""
-    submission = tmp_path / "anything"
-    submission.mkdir()
-    (submission / "main.py").write_text("print('hi')\n")
-    return submission
+    return standin(tmp_path / "anything", "print('hi')")

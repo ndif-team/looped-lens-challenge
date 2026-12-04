@@ -20,7 +20,6 @@ dependencies = [
     "transformers==5.24.0",  # the first release with Inkling 2 Mini's class, inkling2_loop
     "datasets",
     "huggingface_hub",
-    "nbclient",          # runs a main.ipynb entry
     "ipykernel",
     "pyyaml",            # competition.yaml
     "pydantic",

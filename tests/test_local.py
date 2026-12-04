@@ -38,7 +38,7 @@ def test_local_run_reads_and_scores_the_practice_questions(local, standin_submis
     code, said = local("--submission", str(standin_submission))
     assert code == 0, said
     assert "── linking  (3/3)" in said
-    assert "linking: 2 questions" in said  # the lens's own output, live
+    assert "linking: read 2 of 2 questions" in said  # the run's own output, live
     assert "pass_rate" in said and "overall" in said and "0.1667" in said  # one of linking's two, and no other
     assert "Passed 1 of 6 questions. Scored by exact matching, without the leaderboard's judge model. Layers read: 12, 47." in said
 
@@ -49,22 +49,19 @@ def test_local_run_on_one_family(local, standin_submission):
     assert "── linking  (1/1)" in said and "Passed 1 of 2 questions." in said
 
 
-def test_local_run_shows_the_real_error(local, tmp_path):
-    (tmp_path / "main.py").write_text("raise RuntimeError('my lens is broken')\n")
-    code, said = local("--dataset", "linking", "--submission", str(tmp_path))
+def test_local_run_shows_the_real_error(local, tmp_path, standin):
+    code, said = local("--dataset", "linking", "--submission", str(standin(tmp_path, "raise RuntimeError('my lens is broken')")))
     assert code == 1
     assert "RuntimeError: my lens is broken" in said  # on your own machine the log is yours to see
     assert "linking: exited with code 1" in said
 
 
-def test_local_run_explains_unusable_output(local, tmp_path):
-    (tmp_path / "main.py").write_text("import os; open(os.environ['OUTPUT_DIR'] + '/notes.txt', 'w').write('hi')\n")
-    code, said = local("--dataset", "linking", "--submission", str(tmp_path))
+def test_local_run_explains_unusable_output(local, tmp_path, standin):
+    code, said = local("--dataset", "linking", "--submission", str(standin(tmp_path, "import os; open(os.environ['OUTPUT_DIR'] + '/notes.txt', 'w').write('hi')")))
     assert code == 1
     assert "not scored: linking: no readouts.jsonl in $OUTPUT_DIR" in said
 
 
-def test_unknown_dev_dataset_is_refused(local, tmp_path):
-    (tmp_path / "main.py").write_text("pass\n")
-    code, said = local("--dataset", "nope", "--submission", str(tmp_path))
+def test_unknown_dev_dataset_is_refused(local, tmp_path, standin):
+    code, said = local("--dataset", "nope", "--submission", str(standin(tmp_path)))
     assert code != 0 and "no dev dataset named" in said

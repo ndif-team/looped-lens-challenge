@@ -80,7 +80,7 @@ def client(competition, state) -> TestClient:
 def package(files: dict[str, str] | None = None) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        for name, text in (files or {"main.py": "print('hi')"}).items():
+        for name, text in (files or {"submission.yaml": "lens: lenses.logit_lens\nlayers: [47]\n"}).items():
             archive.writestr(name, text)
     return buffer.getvalue()
 

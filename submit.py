@@ -5,8 +5,8 @@
     python submit.py --team NAME --wait      submit submission/ and wait for the scores
     python submit.py --status                your team's submissions and remaining attempts
 
-Your method is everything under ``submission/``: an entry file (``submission.yaml``,
-``main.py`` or ``main.ipynb``) plus whatever it needs beside it. ``--local`` runs it exactly as
+Your method is everything under ``submission/``: an entry file, ``submission.yaml``, which
+names your lens function, plus the module that holds it. ``--local`` runs it exactly as
 the leaderboard does, one process per dataset, and scores it with the same
 evaluator, so a method that works locally works when submitted.
 
