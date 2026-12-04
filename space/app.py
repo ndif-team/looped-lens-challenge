@@ -23,6 +23,7 @@ import json
 import os
 import time
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -39,8 +40,15 @@ MIRROR_SECONDS = 300
 BOARD_CACHE_SECONDS = 15
 IDENTITY_CACHE_SECONDS = 300
 
+# Phase 1 closes on Friday, December 4 at 11:59 PM "anywhere on Earth", which is twelve hours
+# behind UTC. The challenge's page at ndif.us gives the same time in words, with the phase's terms.
+AOE = timezone(timedelta(hours=-12))
+PHASE_1_CLOSES = datetime(2026, 12, 4, 23, 59, tzinfo=AOE)
 
-def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoami, mirror=None) -> FastAPI:
+
+def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoami, mirror=None, closes: datetime | None = None) -> FastAPI:
+    """``closes`` is when Phase 1 stops taking submissions: from then until the organizers start
+    the next phase, every submission is refused. Left out, the phase never closes."""
     identities: dict[str, tuple[float, str]] = {}  # hash of an accepted key -> (when checked, its email)
     board_cache: dict = {"at": 0.0, "phases": [[]]}  # each phase's board, phase 1 first
 
@@ -96,6 +104,10 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
         identities[digest] = (time.monotonic(), account["email"])
         return account["email"]
 
+    def closed() -> bool:
+        """Whether Phase 1 has closed with no later phase begun since."""
+        return closes is not None and utcnow() >= closes and not state.phase_starts()
+
     def queued_ahead(submission, everyone) -> int:
         return sum(s.status == QUEUED and s.id < submission.id for s in everyone)
 
@@ -116,6 +128,9 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
             "rank_by": competition.leaderboard.rank_by,
             "lower_is_better": competition.leaderboard.lower_is_better,
             "fields": [f.model_dump() for f in competition.submission.fields],
+            # For the page's countdown: when Phase 1 closes, and this server's clock to count by.
+            "closes": closes and closes.isoformat(timespec="seconds"),
+            "now": utcnow().isoformat(timespec="milliseconds"),
         }
 
     @app.get("/api/leaderboard")
@@ -143,6 +158,8 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
     ) -> dict:
         # Everything that can refuse a submission happens before anything is
         # stored, so a refusal never uses up an attempt.
+        if await run_in_threadpool(closed):
+            raise HTTPException(403, f"Phase 1 closed on {closes.astimezone(AOE):%A, %B %-d at %-I:%M %p} AoE; submissions are no longer accepted")
         limit_bytes = competition.submission.max_size_mb * 1_000_000
         if int(request.headers.get("content-length", 0)) > limit_bytes + 1_000_000:
             raise HTTPException(413, f"the package is over the {competition.submission.max_size_mb} MB limit")
@@ -265,4 +282,4 @@ def from_environment() -> FastAPI:
         from space.mirror import Mirror
 
         mirror = Mirror(competition.space.mirror, os.environ["HF_TOKEN"])
-    return create_app(competition, state, mirror=mirror)
+    return create_app(competition, state, mirror=mirror, closes=PHASE_1_CLOSES)

@@ -4,7 +4,7 @@ dict of keys; the state machine's writes are made by hand with `pipeline_wrote`.
 import io
 import json
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import boto3
 import pytest
@@ -14,7 +14,7 @@ from moto import mock_aws
 import competition as comp
 from space import app as space_app
 from space import board, ndif
-from space.state import EVALUATING, FAILED, QUEUED, RUNNING, SCORED, State, Submission
+from space.state import EVALUATING, FAILED, IN_FLIGHT, QUEUED, RUNNING, SCORED, State, Submission
 
 REGION = "us-east-1"
 ACCOUNTS = {
@@ -398,6 +398,27 @@ def test_a_new_phase_has_a_board_of_its_own(client, state, monkeypatch):
     assert client.get("/api/leaderboard?phase=3").status_code == 404
 
 
+def test_a_closed_phase_takes_no_submissions_until_the_next_begins(competition, state, monkeypatch):
+    closes = space_app.PHASE_1_CLOSES
+    clock = {"now": closes - timedelta(seconds=1)}
+    monkeypatch.setattr(space_app, "utcnow", lambda: clock["now"])
+    client = TestClient(space_app.create_app(competition, state, whoami=fake_whoami, closes=closes))
+    assert client.get("/api/config").json()["closes"] == "2026-12-04T23:59:00-12:00"  # the page counts down to it
+
+    in_time = submit(client)  # a second before the close
+    assert in_time.status_code == 200
+
+    clock["now"] = closes
+    late = submit(client, key="key-bob", team="Bob's Team")
+    assert late.status_code == 403
+    assert late.json()["detail"] == "Phase 1 closed on Friday, December 4 at 11:59 PM AoE; submissions are no longer accepted"
+    made = state.submissions()
+    assert [s.id for s in made] == [in_time.json()["id"]] and made[0].status in IN_FLIGHT  # the one made in time still runs
+
+    state.start_phase()
+    assert submit(client, key="key-bob", team="Bob's Team").status_code == 200  # the next phase is open
+
+
 def test_a_flagged_submission_keeps_its_place_and_only_its_team_reads_the_note(client, state, monkeypatch):
     monkeypatch.setattr(space_app, "BOARD_CACHE_SECONDS", -1)  # every request works the board out again
     created = submit(client).json()
@@ -464,3 +485,4 @@ def test_me_before_any_submission(client):
 def test_config_is_what_the_page_needs(client):
     config = client.get("/api/config").json()
     assert config["columns"] == ["accuracy", "f1"] and config["fields"][0]["choices"] == ["white-box", "black-box"]
+    assert config["closes"] is None and config["now"]  # no closing time was given, so the page counts down to nothing
