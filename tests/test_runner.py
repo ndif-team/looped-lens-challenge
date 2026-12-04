@@ -33,7 +33,7 @@ def function_entry(submission: Path, entry: str) -> Path:
     """A submission whose entry is a submission.yaml, beside a module with two lens functions."""
     submission.mkdir(exist_ok=True)
     (submission / "submission.yaml").write_text(entry)
-    (submission / "lenses.py").write_text("LAYERS = [12]\n\n\ndef logit_lens(model, h, layer): ...\n\n\ndef fetch(): ...\n")
+    (submission / "lenses.py").write_text("LAYERS = [12]\n\n\ndef logit_lens(model, h, block_states, layer): ...\n\n\ndef fetch(): ...\n")
     return submission
 
 

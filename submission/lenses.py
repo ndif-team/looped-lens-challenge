@@ -3,22 +3,51 @@
 ``submission.yaml`` names the function and the layer visits. For each question the leaderboard
 runs the model once and then, after the forward pass, calls the function for each visit:
 
-    lens(model, h, layer) -> up to ten token ids, best first
+    lens(model: TransformersModel, h: torch.Tensor, block_states: torch.Tensor, layer: int) -> torch.Tensor
 
-``h`` is the state entering the visit at the question's read position: a tensor of shape
-[hidden], on the model's device and in its dtype. ``layer`` is the visit's number, 0 to 47.
-``model`` is the model on NDIF: its modules can be called (``model.lm_head(x)``), its weights
-cannot be read. The function is not given the prompt or any other position.
+The model sets its state aside every six layers and starts the next block afresh, so a layer
+visit is given two things. The lens gets both, at the question's read position only:
+
+- ``h``: the running state of the current block as it enters the visit. A ``torch.Tensor`` of
+  shape [hidden], which is [2304].
+- ``block_states``: the states set aside by the blocks before it, oldest first. A
+  ``torch.Tensor`` of shape [blocks, hidden]. The first is the read token's embedding. Visit 0
+  has none and the last visits have four.
+
+Both are ``torch.bfloat16``, carry no gradient, and are on the GPU of the layer they were read
+at: the model is spread over several. ``layer`` is the visit's number, an ``int`` from 0 to 47.
+``model`` is the model on NDIF, an ``nnsight.TransformersModel``: its modules can be called
+(``model.lm_head(x)``), its weights cannot be read. The function is not given the prompt or any
+other position.
+
+The function returns token ids, best first: a ``torch.Tensor`` of integers, or a list of
+``int``. The first ten are used.
 
 Everything in this module executes on NDIF, so it can import only what NDIF has: the standard
 library, torch, numpy, transformers and nnsight among others.
 """
 
+import torch
+from nnsight import TransformersModel
 
-def logit_lens(model, h, layer):
-    """The model's own final norm and unembedding, applied early. No trained weights.
 
-    The model also soft-caps its logits, which does not change their order, so it is left out.
+def logit_lens(model: TransformersModel, h: torch.Tensor, block_states: torch.Tensor, layer: int) -> torch.Tensor:
+    """The model's own final norm and unembedding, applied early to the running state alone.
+    No trained weights, and ``block_states`` is not used.
+
+    The model itself first mixes the two, with ``model.model.language_model.final_input``. It
+    also soft-caps its logits, which does not change their order, so that is left out.
+
+    Args:
+        model (nnsight.TransformersModel): The model on NDIF.
+        h (torch.Tensor): The running state entering the layer visit, at the read position.
+            Shape [2304], dtype torch.bfloat16.
+        block_states (torch.Tensor): The states set aside by earlier blocks, at the same
+            position. Shape [blocks, 2304] with 0 to 4 blocks, dtype torch.bfloat16.
+        layer (int): The layer visit's number, 0 to 47.
+
+    Returns:
+        torch.Tensor: The ten likeliest token ids, best first. Shape [10], dtype torch.int64.
     """
     scores = model.lm_head(model.model.language_model.norm(h))  # [vocabulary]
     return scores.float().topk(10).indices

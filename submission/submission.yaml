@@ -1,7 +1,7 @@
 # The entry: which function is the lens, and which layer visits it reads.
 #
 # For every question the leaderboard runs the model once on NDIF. After the forward pass it
-# calls the function once per layer visit listed here, with the state entering that visit at the
+# calls the function once per layer visit listed here, with what that visit is given at the
 # question's read position, and reports the tokens the function returns. The function is never
 # given the prompt.
 

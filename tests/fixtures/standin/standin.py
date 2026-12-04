@@ -15,13 +15,13 @@ tokenizer = AutoTokenizer.from_pretrained(os.environ["MODEL_ID"])
 SAID = [tokenizer.encode(word, add_special_tokens=False)[0] for word in (" the", " a", " of")]
 
 
-def lens(model, h, layer):
+def lens(model, h, block_states, layer):
     return torch.tensor(SAID)
 
 
 def read(model, lens, visits, questions):
-    """In place of the NDIF request: no forward pass, so the lens is given no state."""
-    return [[lens(model, None, visit) for visit in visits] for _ in questions]
+    """In place of the NDIF request: no forward pass, so the lens is given no states."""
+    return [[lens(model, None, None, visit) for visit in visits] for _ in questions]
 
 
 nnsight.TransformersModel = lambda model_id: None

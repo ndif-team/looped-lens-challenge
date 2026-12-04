@@ -8,11 +8,14 @@ A ``submission.yaml`` entry names a function and the layer visits it reads:
 Run as a script (``python lens.py submission.yaml``) in the submission's directory, inside the
 method's own process. The loop over the questions is ours, not the submission's. For each
 question in ``$DATASET_PATH/questions.jsonl`` this script runs the model once on NDIF and keeps
-the state entering each of those visits at the question's read position. After the forward
-pass, still on NDIF, it calls ``lens(model, h, layer)`` once per visit: ``h`` is that state, a
-tensor of shape [hidden], and the function returns up to ten token ids, best first. The function
-is never given the prompt or another position, so it has nothing to run the model on again.
-The readouts go to ``$OUTPUT_DIR/readouts.jsonl``.
+what each of those visits is given at the question's read position. The model sets its state
+aside every few layers and starts a new block, so that is two things: the running state of the
+current block, and the states set aside by the blocks before it. After the forward pass, still
+on NDIF, the script calls ``lens(model, h, block_states, layer)`` once per visit. ``h`` is the
+running state, a tensor of shape [hidden]; ``block_states`` holds the states set aside, a tensor
+of shape [blocks, hidden]; and the function returns up to ten token ids, best first. The
+function is never given the prompt or another position, so it has nothing to run the model on
+again. The readouts go to ``$OUTPUT_DIR/readouts.jsonl``.
 """
 
 from __future__ import annotations
@@ -137,7 +140,7 @@ def load(tokenizer) -> list[tuple[str, list[int], int]]:
 
 
 def read(model, lens, visits: list[int], questions: list) -> list:
-    """One NDIF request: a forward pass per question, then the lens on each visit's state.
+    """One NDIF request: a forward pass per question, then the lens on each visit's states.
     Returns, for each question, the token ids the lens gave at each visit."""
     import nnsight
     import torch
@@ -153,12 +156,17 @@ def read(model, lens, visits: list[int], questions: list) -> list:
                     # A looped layer runs three times in this one forward pass; tracer.iter
                     # picks which of its runs the next read is taken from.
                     for _ in tracer.iter[run]:
-                        states.append(model.model.language_model.layers[layer].input[0, position].detach())
+                        # What the layer is called with: the running state of its block,
+                        # [batch, tokens, hidden], and the states set aside by earlier blocks,
+                        # [batch, tokens, blocks, hidden]. Both are kept at the read position
+                        # only, as [hidden] and [blocks, hidden].
+                        given = model.model.language_model.layers[layer].inputs[0]
+                        states.append((given[0][0, position].detach(), given[1][0, position].detach()))
             # The forward pass is over. The participant's lens is called here, on NDIF, once per
-            # layer visit. It gets that visit's state and nothing else of the question.
+            # layer visit. It gets that visit's states and nothing else of the question.
             per_visit = []
-            for h, visit in zip(states, visits):
-                token_ids = lens(model, h, visit)
+            for (h, block_states), visit in zip(states, visits):
+                token_ids = lens(model, h, block_states, visit)
                 per_visit.append(torch.as_tensor(token_ids).flatten()[:MAX_TOKENS].cpu())
             best.append(per_visit)
         nnsight.save(best)
