@@ -79,3 +79,16 @@ Pass rates are by exact match, over the mean of families.
     - dev: v44 0.75 / 0.10, v46 0.79 / 0.04;
     - held-out: v44 0.31 / 0.10, v46 0.51 / 0.06.
     - The host rate stays low, so the lens does not re-answer the prompt. On unseen families it often names neither.
+
+## 12-04: which of our question families behave like the hidden datasets (leaderboard proxy)
+
+**Method:** nine past entries (the starter, the Cursor entry, v2 and v4–v9), each run as submitted on our 13 families (608 questions). For each family, the correlation across versions between its pass rate and each dataset's leaderboard score. Code: `research/proxy/run_versions.sh`, `research/proxy/fit.py`; output in `research/data/proxy/fit-9.txt`.
+
+- **B has a stand-in.** `sport` (r +0.92, rho +0.90, and about as hard: gap 0.08) and `shift1` (r +0.91, rho +0.94) track B. B behaves like the practice set's kind of question.
+- **Nothing we have tracks A.** The best are `animal_class` and `color` at r +0.50, which is no evidence with nine versions.
+- **C has at most a weak stand-in.** `color` (r +0.71) and `animal_class` (+0.67) correlate on raw scores, but not on ranks (rho +0.27, +0.33), so one version (v5) drives them.
+- **A and C fall wherever our trained families rise.**
+  - Every dev family, i.e. the practice kind, which our lenses are trained on, correlates negatively with A and C. `instrument` vs C is r −0.93; `sport` vs A is r −0.86.
+  - So our trained lenses learn something that costs A and C. Our offline sets are mostly B-like, which is why they predicted v9's B (0.90) but not its A or C.
+- **D:** only three versions were scored on it, too few to correlate.
+- **The official starter loses readouts over several requests** (an unbound `nnsight.save(best)`; it kept 50 of 145 here). For this measurement the copies of the starter and the Cursor entry were run with one request per set and the save bound. The lens is unchanged.
