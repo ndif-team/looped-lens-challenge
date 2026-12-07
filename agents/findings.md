@@ -92,3 +92,14 @@ Pass rates are by exact match, over the mean of families.
   - So our trained lenses learn something that costs A and C. Our offline sets are mostly B-like, which is why they predicted v9's B (0.90) but not its A or C.
 - **D:** only three versions were scored on it, too few to correlate.
 - **The official starter loses readouts over several requests** (an unbound `nnsight.save(best)`; it kept 50 of 145 here). For this measurement the copies of the starter and the Cursor entry were run with one request per set and the save bound. The lens is unchanged.
+
+**12-07, a second round of candidates** (`research/proxy/make_candidates.py`; fit in `research/data/proxy/fit-candidates.txt`):
+- **The families:** 11 from the broad training set (v8 and v9 trained on them), and 7 new forms of the capital facts: cloze, instruction after the `?`, foreign-language, few-shot list, story with a distractor, multiple choice, and a two-step with an unwritten country. 20–40 questions each.
+- **A: still no stand-in.** The best is r +0.50 (`animal_class`, `color`). Among about 30 families and nine versions, |r| near 0.5 can arise by chance.
+- **B: more stand-ins.** `hop_capital` (r +0.92) joins `sport` and `shift1`.
+- **C: only leads.**
+  - `fewshot` (r +0.75, rho +0.49) and `cloze` (r +0.71, rho +0.43) are completion forms with no question. Their correlations rest on v5, which scores 0.00 and 0.04 on them.
+  - The pattern: C behaves like prompts where a trained answer lens breaks and the plain logit lens works.
+  - `hop_color`'s +0.81 rests on one question; ignore it.
+- **D:** no family shows D's pattern (v7 0.23, v8 0.26, v9 0.09).
+- **Conclusion:** varying content and question form does not reproduce A. A probably differs in something we have not varied, such as the prompt wrapper (system prompt, effort level, a started reply) or the kind of task.
