@@ -137,3 +137,18 @@ def test_a_lens_that_is_not_a_function_of_its_module_is_named_in_the_log(tmp_pat
     assert not report.ok and report.datasets[0].reason == "exited with code 1"
     assert f"submission.yaml: lens names {lens}" in report.datasets[0].log_tail and problem in report.datasets[0].log_tail
     assert "Traceback" not in report.datasets[0].log_tail
+
+
+def test_a_request_is_bounded_in_questions_and_in_images(monkeypatch):
+    """Questions that read the same images count them once, and a question with more images
+    than a request may carry still gets a request, to itself."""
+    from runner import lens
+
+    monkeypatch.setattr(lens, "QUESTIONS_PER_REQUEST", 3)
+    monkeypatch.setattr(lens, "IMAGES_PER_REQUEST", 2)
+    text = [{"id": f"text-{n}"} for n in range(4)]
+    paired = [{"id": f"pair-{n}", "images": [f"{n // 2}-a.png", f"{n // 2}-b.png"]} for n in range(4)]
+    wide = [{"id": "wide", "images": ["x.png", "y.png", "z.png"]}]
+
+    requests = [[question["id"] for question in batch] for batch in lens.batches(text + paired + wide)]
+    assert requests == [["text-0", "text-1", "text-2"], ["text-3", "pair-0", "pair-1"], ["pair-2", "pair-3"], ["wide"]]

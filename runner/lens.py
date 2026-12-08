@@ -8,10 +8,12 @@ A ``submission.yaml`` entry names a function and the layer visits it reads:
 Run as a script (``python lens.py submission.yaml``) in the submission's directory, inside the
 method's own process. The loop over the questions is ours, not the submission's. For each
 question in ``$DATASET_PATH/questions.jsonl`` this script runs the model once on NDIF and keeps
-what each of those visits is given at the question's read position. The model sets its state
+what each of those visits is given at the question's read position. A question can come with
+images (``images``, files beside ``questions.jsonl``): the model is then run on their pixels
+too, and the read position can be one of an image's tokens. The model sets its state
 aside every few layers and starts a new block, so that is two things: the running state of the
 current block, and the states set aside by the blocks before it. When the forward passes of a
-request are over, the script wipes the prompts and then, still on NDIF, calls
+request are over, the script wipes the prompts, images included, and then, still on NDIF, calls
 ``lens(model, h, block_states, layer)`` once per visit. ``h`` is the running state, a tensor of
 shape [hidden]; ``block_states`` holds the states set aside, a tensor of shape [blocks, hidden];
 and the function returns up to ten token ids, best first. The function is never given the
@@ -36,7 +38,8 @@ import yaml
 
 MAX_LAYERS = 10  # layer visits read per question
 MAX_TOKENS = 10  # tokens taken from the lens per visit
-QUESTIONS_PER_REQUEST = 100  # one NDIF request runs this many forward passes
+QUESTIONS_PER_REQUEST = 100  # one NDIF request runs at most this many forward passes
+IMAGES_PER_REQUEST = 24  # and carries at most this many different images, 11 MB of pixels each
 
 
 class EntryError(ValueError):
@@ -123,9 +126,10 @@ def token_strings(tokenizer, token_ids: list[int]) -> list[str]:
     return [tokenizer.decode([token_id]) or tokenizer.convert_ids_to_tokens(token_id) for token_id in token_ids]
 
 
-def load(tokenizer) -> list[tuple[str, list[int], int]]:
-    """Every question of this dataset as (id, token ids, read position), tokenized the way the
-    questions were built: the model input as it is, with no special tokens added."""
+def load(tokenizer) -> list[dict]:
+    """Every question of this dataset, once the token at its read position is checked to be
+    the one it names. A model input is tokenized the way the questions were built: as it is,
+    with no special tokens added."""
     questions = []
     for line in (Path(os.environ["DATASET_PATH"]) / "questions.jsonl").read_text().splitlines():
         if not line.strip():
@@ -136,16 +140,56 @@ def load(tokenizer) -> list[tuple[str, list[int], int]]:
         found = token_strings(tokenizer, [ids[position]])[0]
         if found != question["read_token"]:
             raise ValueError(f"{question['id']}: the token at position {position} is {found!r}, not {question['read_token']!r}; is this the model's tokenizer?")
-        questions.append((question["id"], ids, position))
+        questions.append(question)
     return questions
+
+
+def batches(questions: list[dict]):
+    """The questions in order, split into NDIF requests of at most QUESTIONS_PER_REQUEST
+    questions and IMAGES_PER_REQUEST different images. A request, and the memory it takes to
+    build, then stays the same size however large the dataset is."""
+    batch, images = [], set()
+    for question in questions:
+        own = set(question.get("images", []))
+        if batch and (len(batch) == QUESTIONS_PER_REQUEST or len(images | own) > IMAGES_PER_REQUEST):
+            yield batch
+            batch, images = [], set()
+        batch.append(question)
+        images |= own
+    if batch:
+        yield batch
+
+
+def model_inputs(model, question: dict) -> dict:
+    """The tensors of one forward pass on a question: its token ids and, if it has images, their
+    pixels."""
+    import torch
+
+    ids = model.tokenizer(question["model_input"], add_special_tokens=False)["input_ids"]
+    if not question.get("images"):
+        return {"input_ids": torch.tensor([ids]), "attention_mask": torch.ones(1, len(ids), dtype=torch.long)}
+    from PIL import Image
+
+    # model_input writes an image out as one placeholder token per patch. The processor takes
+    # one placeholder per image and writes the others itself, from the image, so the token ids
+    # it returns must be the same. Image paths are relative to questions.jsonl.
+    placeholder = model.processor.image_token
+    text = re.sub(f"(?:{re.escape(placeholder)})+", placeholder, question["model_input"])
+    images = [Image.open(Path(os.environ["DATASET_PATH"]) / path).convert("RGB") for path in question["images"]]
+    inputs = dict(model.processor(text=text, images=images, return_tensors="pt"))
+    if inputs["input_ids"][0].tolist() != ids:
+        raise ValueError(f"{question['id']}: with its images, the model's processor does not give the tokens of model_input")
+    return inputs
 
 
 def cleanup_inputs(inputs: list) -> None:
     """Wipe the prompts of a request, on NDIF, once its forward passes are over. Each is
     overwritten where it is, so that no reference to it still reads as a prompt, and the list
     that held them is emptied."""
-    for ids, _ in inputs:
-        ids.zero_()
+    for tensors, _ in inputs:
+        for tensor in tensors.values():
+            tensor.zero_()
+        tensors.clear()
     inputs.clear()
 
 
@@ -157,12 +201,18 @@ def read(model, lens, visits: list[int], questions: list) -> list:
     import torch
 
     addresses = [visit_address(model.config.text_config, visit) for visit in visits]
-    inputs = [(torch.tensor([ids]), position) for _, ids, position in questions]
+    built = {}  # questions with the same model input share its tensors, which then travel once
+    inputs = []
+    for question in questions:
+        key = (question["model_input"], *question.get("images", []))
+        if key not in built:
+            built[key] = model_inputs(model, question)
+        inputs.append((built[key], question["read_position"]))
     best = []
     with model.session(remote=True):
         states = []
-        for ids, position in inputs:
-            with model.trace({"input_ids": ids, "attention_mask": torch.ones_like(ids)}) as tracer:
+        for tensors, position in inputs:
+            with model.trace(tensors) as tracer:
                 per_visit = []
                 for layer, run in addresses:
                     # A looped layer runs three times in this one forward pass; tracer.iter
@@ -171,13 +221,14 @@ def read(model, lens, visits: list[int], questions: list) -> list:
                         # What the layer is called with: the running state of its block,
                         # [batch, tokens, hidden], and the states set aside by earlier blocks,
                         # [batch, tokens, blocks, hidden]. Both are kept at the read position
-                        # only, as [hidden] and [blocks, hidden].
+                        # only, as [hidden] and [blocks, hidden], and as copies: a slice would
+                        # keep every position's states in memory, within the lens's reach.
                         given = model.model.language_model.layers[layer].inputs[0]
-                        per_visit.append((given[0][0, position].detach(), given[1][0, position].detach()))
+                        per_visit.append((given[0][0, position].detach().clone(), given[1][0, position].detach().clone()))
             states.append(per_visit)
         
         cleanup_inputs(inputs)
-        ids = position = None
+        given = tensors = position = None
         
         for question in states:
             per_visit = []
@@ -206,12 +257,13 @@ def main(path: str) -> None:
     model = TransformersModel(os.environ["MODEL_ID"])
     questions = load(tokenizer)
     with (Path(os.environ["OUTPUT_DIR"]) / "readouts.jsonl").open("w") as out:
-        for start in range(0, len(questions), QUESTIONS_PER_REQUEST):
-            batch = questions[start : start + QUESTIONS_PER_REQUEST]
-            for (question, _, _), per_visit in zip(batch, read(model, lens, visits, batch)):
+        done = 0
+        for batch in batches(questions):
+            for question, per_visit in zip(batch, read(model, lens, visits, batch)):
                 readouts = [{"layer": visit, "tokens": token_strings(tokenizer, token_ids.tolist())} for visit, token_ids in zip(visits, per_visit)]
-                out.write(json.dumps({"id": question, "readouts": readouts}, ensure_ascii=False) + "\n")
-            print(f"{dataset}: read {start + len(batch)} of {len(questions)} questions", flush=True)
+                out.write(json.dumps({"id": question["id"], "readouts": readouts}, ensure_ascii=False) + "\n")
+            done += len(batch)
+            print(f"{dataset}: read {done} of {len(questions)} questions", flush=True)
     print(f"{dataset}: wrote {len(questions)} questions at layer visits {visits} with {lens_name}")
 
 
