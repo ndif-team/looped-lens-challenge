@@ -106,8 +106,9 @@
 
   /* How long the phase stays open: four figures over their units, set like the scores. */
   .countdown { margin-top: 34px; }
-  .countdown[hidden], .clock[hidden] { display: none; }
+  .countdown[hidden] { display: none; }
   .countdown-label { font-weight: 500; color: var(--fg); }
+  .countdown-closed { font: 400 clamp(1.5rem, 3vw, 1.75rem)/1.3 var(--serif); color: var(--fg); }
   .clock { display: flex; justify-content: center; gap: clamp(1.25rem, 5vw, 2.5rem); margin-top: 10px; }
   .clock div { min-width: 3.5rem; }
   .clock b { display: block; font: 400 clamp(2rem, 5vw, 2.75rem)/1.1 var(--serif); color: var(--fg); font-variant-numeric: lining-nums tabular-nums; }
@@ -159,6 +160,14 @@
   .place-1 .disc { background: var(--ink-purple); color: #000; }
   .place-2 .disc { background: var(--ink-mid); color: #000; }
   .place-3 .disc { background: var(--ink-blue); color: #000; }
+  /* First place wears a small crown on its disc. */
+  .place-1 .disc { position: relative; }
+  .place-1 .disc::before {
+    content: ""; position: absolute; left: 50%; bottom: calc(100% - 4px); width: 18px; height: 13px; transform: translateX(-50%);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 13'%3E%3Cpath d='M1.5 12V3.6l4.2 3.9L9 1.2l3.3 6.3 4.2-3.9V12z' fill='%23f2b93b' stroke='%23b98312' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  /* Confetti over the page, once, when the board first shows. */
+  .confetti { position: fixed; inset: 0; z-index: 40; width: 100%; height: 100%; pointer-events: none; }
   .board td.name { font-size: 1.0625rem; font-weight: 500; line-height: 1.35; color: var(--fg); }
   .board td.name small { display: block; margin-top: 1px; font-size: .8125rem; font-weight: 400; color: var(--fg3); }
   .board td.when, .board td.time, .board td.other { font-size: .9375rem; color: var(--fg3); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -175,6 +184,9 @@
   .panel td { padding: 5px 0; font-size: .9375rem; color: var(--fg); font-variant-numeric: tabular-nums; }
   .panel th.num, .panel td.num { text-align: right; padding-left: 24px; }
   .panel p { margin-top: 10px; font-size: .8125rem; color: var(--fg3); }
+  .panel tr.group td { padding-top: 14px; font-weight: 500; border-bottom: 1px solid var(--rule); }
+  .panel tr.group:first-child td { padding-top: 2px; }
+  .panel tr.member td:first-child { padding-left: 14px; }
 
   .board td.empty { padding: 56px 12px; text-align: center; color: var(--fg3); }
   .pages { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; margin-top: 1.75rem; }
@@ -332,16 +344,19 @@
     <p class="page-name">Leaderboard</p>
     <h1 id="title">&nbsp;</h1>
     <p class="intro" id="intro"></p>
-    <!-- How long Phase 1 stays open. The script keeps it running, and says so once it has closed. -->
+    <!-- How long Phase 1 stays open. The script keeps it running. Once the phase has closed, one line says so in its place. -->
     <div class="countdown" id="countdown" role="timer" hidden>
-      <p class="countdown-label" id="countdown-label">Phase 1 closes in</p>
-      <div class="clock" id="clock">
-        <div><b id="clock-days">0</b><span>days</span></div>
-        <div><b id="clock-hours">00</b><span>hours</span></div>
-        <div><b id="clock-minutes">00</b><span>minutes</span></div>
-        <div><b id="clock-seconds">00</b><span>seconds</span></div>
+      <div id="countdown-open">
+        <p class="countdown-label">Phase 1 closes in</p>
+        <div class="clock">
+          <div><b id="clock-days">0</b><span>days</span></div>
+          <div><b id="clock-hours">00</b><span>hours</span></div>
+          <div><b id="clock-minutes">00</b><span>minutes</span></div>
+          <div><b id="clock-seconds">00</b><span>seconds</span></div>
+        </div>
+        <p class="note"><span id="countdown-when"></span>. <a href="https://ndif.us/looped-lens-challenge/#phase-1">Phase 1 details</a></p>
       </div>
-      <p class="note"><span id="countdown-when">Friday, December 4 at 11:59 PM AoE</span>. <a href="https://ndif.us/looped-lens-challenge/#phase-1">Phase 1 details</a></p>
+      <p class="countdown-closed" id="countdown-closed" hidden><a href="https://ndif.us/looped-lens-challenge/#phase-1">Phase 1</a> is now closed</p>
     </div>
     <p class="note" id="meta" aria-live="polite"></p>
   </div>
@@ -383,7 +398,7 @@
 // and /api/me. Text is always inserted as text, never as HTML: team names are
 // chosen by participants.
 
-let config = { columns: [], rank_by: [], lower_is_better: [], fields: [], links: {} };
+let config = { columns: [], titles: {}, rank_by: [], lower_is_better: [], fields: [], links: {} };
 let rows = [];
 let phase = 1, phases = 1;  // the phase whose board is shown, and how many phases there have been
 const view = { phase: null, all: false, filters: {}, sort: null, page: 0, open: new Set() };  // phase: null is the current one
@@ -406,8 +421,8 @@ const asDate = (iso) => new Date(/Z|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z")
 const when = (iso) => asDate(iso).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 const primary = () => config.rank_by[0];
 const others = () => config.columns.filter((name) => name !== primary());
-// A metric as a column head: "pass_rate" reads "Pass rate".
-const title = (name) => { const words = String(name ?? "").replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
+// A metric as a column head: "pass_rate" reads "Pass rate", unless the competition gives it other words.
+const title = (name) => { const words = String(name ?? "").replace(/_/g, " "); return config.titles?.[name] ?? words.charAt(0).toUpperCase() + words.slice(1); };
 
 // The sign on a submission the organizers are reviewing.
 const FLAGGED = "Potentially invalid: flagged for review";
@@ -416,11 +431,22 @@ const flag = () => el("span", { class: "flag", role: "img", tabindex: "0", "aria
 function breakdown(rowsOfBreakdown) {
   if (!rowsOfBreakdown.length) return el("div", { class: "panel" }, el("p", {}, "No breakdown was recorded."));
   const names = [...new Set(rowsOfBreakdown.flatMap((row) => Object.keys(row.metrics)))];
+  const line = (kind, label, metrics) => el("tr", { class: kind }, el("td", {}, label), names.map((name) => el("td", { class: "num" }, number(metrics[name]))));
+  const mean = (members, name) => {
+    const values = members.map((row) => row.metrics[name]).filter((value) => value != null);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  };
+  // Datasets that name a group are listed under it, after a line with the group's mean.
+  const groups = [...new Set(rowsOfBreakdown.map((row) => row.group).filter(Boolean))];
+  const body = groups.flatMap((group) => {
+    const members = rowsOfBreakdown.filter((row) => row.group === group);
+    return [line("group", group, Object.fromEntries(names.map((name) => [name, mean(members, name)]))), ...members.map((row) => line("member", row.name, row.metrics))];
+  });
+  body.push(...rowsOfBreakdown.filter((row) => !row.group).map((row) => line(null, row.name, row.metrics)));
   return el("div", { class: "panel" },
     el("table", {},
       el("thead", {}, el("tr", {}, el("th", {}, "Dataset"), names.map((name) => el("th", { class: "num" }, title(name))))),
-      el("tbody", {}, rowsOfBreakdown.map((row) =>
-        el("tr", {}, el("td", {}, row.name), names.map((name) => el("td", { class: "num" }, number(row.metrics[name]))))))));
+      el("tbody", {}, body)));
 }
 
 function renderFilters() {
@@ -444,29 +470,46 @@ function renderFilters() {
   bar.append(pill("All submissions", view.all, show(true), "Show every scored submission, not just each team's best"));
 }
 
-// Phase 1 closes on Friday, December 4 at 11:59 PM "anywhere on Earth", which is twelve hours
-// behind UTC. The challenge's page at ndif.us gives the same time in words, with the phase's terms.
-const PHASE_1_CLOSES = Date.parse("2026-12-05T11:59:00Z");
+// When Phase 1 closes, from the server, which refuses submissions from that moment. The counter
+// runs on the server's clock too, so that a reader's wrong clock does not open or close it early.
+let closes = null;   // in milliseconds; null if the phase never closes
+let ahead = 0;       // how far the server's clock is ahead of the reader's, in milliseconds
+let counting = false;  // whether the counter has been seen running
 
-// The counter above the board: what is left of Phase 1, or that it has closed.
+// Whether Phase 1 has closed with no later phase begun since: no submission is accepted.
+function closed() { return closes != null && phases === 1 && Date.now() + ahead >= closes; }
+
+// The counter above the board: what is left of Phase 1, or that it has closed. Only Phase 1 has
+// a closing time, so the counter goes once a later phase has begun.
 function renderCountdown() {
-  const left = Math.floor((PHASE_1_CLOSES - Date.now()) / 1000);  // seconds
+  const box = document.getElementById("countdown");
+  if (closes == null || phases > 1) return box.setAttribute("hidden", "");
+  const left = Math.ceil((closes - Date.now() - ahead) / 1000);  // seconds
   const two = (value) => String(value).padStart(2, "0");
-  document.getElementById("countdown-label").textContent = left > 0 ? "Phase 1 closes in" : "Phase 1 is closed";
-  document.getElementById("clock").toggleAttribute("hidden", left <= 0);
+  document.getElementById("countdown-open").toggleAttribute("hidden", left <= 0);
+  document.getElementById("countdown-closed").toggleAttribute("hidden", left > 0);
   if (left > 0) {
     document.getElementById("clock-days").textContent = Math.floor(left / 86400);
     document.getElementById("clock-hours").textContent = two(Math.floor(left / 3600) % 24);
     document.getElementById("clock-minutes").textContent = two(Math.floor(left / 60) % 60);
     document.getElementById("clock-seconds").textContent = two(left % 60);
   }
-  document.getElementById("countdown").removeAttribute("hidden");
+  box.removeAttribute("hidden");
+  // At the moment it closes, the board and the reader's own submissions are read again.
+  if (left > 0) counting = true;
+  else if (counting) { counting = false; loadBoard(); loadMe(); }
 }
 
-// The closing time once more, on the reader's own clock: "anywhere on Earth" is rarely theirs.
+// The closing time in words: "anywhere on Earth", which is twelve hours behind UTC, and once
+// more on the reader's own clock, since that is rarely theirs.
 function mountCountdown() {
-  const local = new Date(PHASE_1_CLOSES).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
-  document.getElementById("countdown-when").textContent = `Friday, December 4 at 11:59 PM AoE (${local})`;
+  if (config.closes) {
+    closes = Date.parse(config.closes);
+    ahead = Date.parse(config.now) - Date.now();
+    const anywhere = new Date(closes).toLocaleString("en-US", { timeZone: "Etc/GMT+12", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const local = new Date(closes).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+    document.getElementById("countdown-when").textContent = `${anywhere} AoE (${local})`;
+  }
   renderCountdown();
   setInterval(renderCountdown, 1000);
 }
@@ -552,9 +595,9 @@ function describe(submission) {
 
 function renderMe(me) {
   const box = document.getElementById("me");
-  if (!me.team) return box.replaceChildren(el("p", { class: "allowance" }, "This NDIF account has not submitted yet. The steps below show how to enter."));
+  if (!me.team) return box.replaceChildren(el("p", { class: "allowance" }, closed() ? "This NDIF account has not submitted. Phase 1 is now closed." : "This NDIF account has not submitted yet. The steps below show how to enter."));
   const limit = me.rate_limit;
-  const allowance = limit.remaining == null ? "No limit on submissions." : `${limit.remaining} of ${limit.max} submissions left in this ${limit.window_hours}-hour window` + (limit.retry_at ? `; the next opens ${when(limit.retry_at)}.` : ".");
+  const allowance = closed() ? "Phase 1 is now closed: no more submissions are accepted." : limit.remaining == null ? "No limit on submissions." : `${limit.remaining} of ${limit.max} submissions left in this ${limit.window_hours}-hour window` + (limit.retry_at ? `; the next opens ${when(limit.retry_at)}.` : ".");
   box.replaceChildren(
     el("p", { class: "team" }, me.team),
     el("p", { class: "allowance" }, allowance),
@@ -670,8 +713,54 @@ async function loadMe() {
   else document.getElementById("me").replaceChildren(el("p", { class: "problem" }, body.detail || "Could not load your submissions."));
 }
 
+// Confetti in the logo's inks falls from the top of the window once, then the canvas is taken away.
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = el("canvas", { class: "confetti", "aria-hidden": "true" });
+  document.body.append(canvas);
+  const pen = canvas.getContext("2d");
+  const inks = ["--ink-purple", "--ink-mid", "--ink-blue"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+  let width = 0, height = 0;
+  const fit = () => {
+    const ratio = window.devicePixelRatio || 1;
+    width = window.innerWidth; height = window.innerHeight;
+    canvas.width = width * ratio; canvas.height = height * ratio;
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  };
+  fit();
+  window.addEventListener("resize", fit);
+  // Each piece starts above the window, so that they arrive over about two seconds.
+  const pieces = Array.from({ length: 160 }, (_, i) => ({
+    x: Math.random() * width, y: -20 - Math.random() * height * 0.9,
+    wide: 6 + Math.random() * 5, tall: 9 + Math.random() * 7,
+    fall: 2.4 + Math.random() * 2.6, drift: Math.random() * 1.6 - 0.8, sway: Math.random() * 6.28,
+    turn: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.25, ink: inks[i % inks.length],
+  }));
+  let last = performance.now();
+  const frame = (now) => {
+    const step = Math.min(50, now - last) / 16.7;  // in sixtieths of a second, so a slow frame moves a piece no further
+    last = now;
+    pen.clearRect(0, 0, width, height);
+    let falling = 0;
+    for (const piece of pieces) {
+      piece.y += piece.fall * step;
+      piece.x += (piece.drift + Math.sin(piece.sway + piece.y / 40)) * step;
+      piece.turn += piece.spin * step;
+      if (piece.y < height + 20) falling++;
+      pen.save();
+      pen.translate(piece.x, piece.y);
+      pen.rotate(piece.turn);
+      pen.fillStyle = piece.ink;
+      pen.fillRect(-piece.wide / 2, -piece.tall / 2, piece.wide, piece.tall * Math.abs(Math.cos(piece.turn * 2)) + 1);
+      pen.restore();
+    }
+    if (falling) requestAnimationFrame(frame);
+    else { window.removeEventListener("resize", fit); canvas.remove(); }
+  };
+  requestAnimationFrame(frame);
+}
+
 async function start() {
-  mountCountdown();
   config = await (await fetch("/api/config")).json();
   document.title = config.title;
   document.getElementById("title").textContent = config.title;
@@ -682,6 +771,8 @@ async function start() {
   renderSteps();
   mountMark();
   await loadBoard();
+  if (rows.some((row) => row.rank === 1)) confetti();  // the results are in
+  mountCountdown();  // after the board, which says whether a later phase has begun
   // Rows rise in once, on arrival; later redraws are immediate.
   setTimeout(() => document.getElementById("board").classList.remove("arriving"), 2500);
   setInterval(() => { loadBoard(); loadMe(); }, 30000);

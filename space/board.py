@@ -42,7 +42,11 @@ def public_results(results: dict, competition: Competition) -> dict:
     labels = _labels(competition)
     return {
         "metrics": results["metrics"],
-        "breakdown": [{"name": labels.get(row["name"], row["name"]), "metrics": row["metrics"]} for row in results["breakdown"]],
+        # A dataset's row can name a group ("Held-out datasets"); the page lists a group's datasets under its mean.
+        "breakdown": [
+            {"name": labels.get(row["name"], row["name"]), "metrics": row["metrics"], **({"group": row["group"]} if row.get("group") else {})}
+            for row in results["breakdown"]
+        ],
         "message": _relabel(results.get("message"), competition),
     }
 
@@ -139,7 +143,8 @@ def leaderboard(submissions: list[Submission], competition: Competition) -> list
     """Every scored submission that its team has not withdrawn, best first.
     ``best`` marks each team's top row;
     ``rank`` numbers the best rows of competing teams (baselines are shown in
-    place but not ranked)."""
+    place but not ranked, and neither is a row with no value for the metric
+    the board is ranked on)."""
     scored = [s for s in submissions if s.status == SCORED and not s.withdrawn]
     scored.sort(key=lambda s: (_rank_key(s.results["metrics"], competition), s.submitted_at))
 
@@ -148,7 +153,8 @@ def leaderboard(submissions: list[Submission], competition: Competition) -> list
         best = submission.team not in seen
         seen.add(submission.team)
         baseline = submission.team in competition.leaderboard.baselines
-        if best and not baseline:
+        placed = best and not baseline and submission.results["metrics"].get(competition.leaderboard.rank_by[0]) is not None
+        if placed:
             rank += 1
         rows.append(
             {
@@ -160,7 +166,7 @@ def leaderboard(submissions: list[Submission], competition: Competition) -> list
                 "baseline": baseline,
                 "best": best,
                 "flagged": submission.flagged is not None,
-                "rank": rank if best and not baseline else None,
+                "rank": rank if placed else None,
                 **public_results(submission.results, competition),
             }
         )
