@@ -15,7 +15,7 @@ def test_the_repository_holds_the_participants_config():
     assert competition.datasets.dev[0].env == {"MODEL_ID": "thinkingmachines/Inkling-2-Mini"}
     # The scored datasets are named only in the organizers' configuration, which is not committed.
     assert competition.datasets.eval == []
-    assert competition.leaderboard.columns == ["pass_rate"]
+    assert competition.leaderboard.columns == ["pass_rate", "held_out", "final"]  # the last two came with the phase 1 final
     assert competition.space.url == "https://ndif-looped-lens-challenge.hf.space"
 
 
