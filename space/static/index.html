@@ -160,6 +160,14 @@
   .place-1 .disc { background: var(--ink-purple); color: #000; }
   .place-2 .disc { background: var(--ink-mid); color: #000; }
   .place-3 .disc { background: var(--ink-blue); color: #000; }
+  /* First place wears a small crown on its disc. */
+  .place-1 .disc { position: relative; }
+  .place-1 .disc::before {
+    content: ""; position: absolute; left: 50%; bottom: calc(100% - 4px); width: 18px; height: 13px; transform: translateX(-50%);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 13'%3E%3Cpath d='M1.5 12V3.6l4.2 3.9L9 1.2l3.3 6.3 4.2-3.9V12z' fill='%23f2b93b' stroke='%23b98312' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  /* Confetti over the page, once, when the board first shows. */
+  .confetti { position: fixed; inset: 0; z-index: 40; width: 100%; height: 100%; pointer-events: none; }
   .board td.name { font-size: 1.0625rem; font-weight: 500; line-height: 1.35; color: var(--fg); }
   .board td.name small { display: block; margin-top: 1px; font-size: .8125rem; font-weight: 400; color: var(--fg3); }
   .board td.when, .board td.time, .board td.other { font-size: .9375rem; color: var(--fg3); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -705,6 +713,53 @@ async function loadMe() {
   else document.getElementById("me").replaceChildren(el("p", { class: "problem" }, body.detail || "Could not load your submissions."));
 }
 
+// Confetti in the logo's inks falls from the top of the window once, then the canvas is taken away.
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = el("canvas", { class: "confetti", "aria-hidden": "true" });
+  document.body.append(canvas);
+  const pen = canvas.getContext("2d");
+  const inks = ["--ink-purple", "--ink-mid", "--ink-blue"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+  let width = 0, height = 0;
+  const fit = () => {
+    const ratio = window.devicePixelRatio || 1;
+    width = window.innerWidth; height = window.innerHeight;
+    canvas.width = width * ratio; canvas.height = height * ratio;
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  };
+  fit();
+  window.addEventListener("resize", fit);
+  // Each piece starts above the window, so that they arrive over about two seconds.
+  const pieces = Array.from({ length: 160 }, (_, i) => ({
+    x: Math.random() * width, y: -20 - Math.random() * height * 0.9,
+    wide: 6 + Math.random() * 5, tall: 9 + Math.random() * 7,
+    fall: 2.4 + Math.random() * 2.6, drift: Math.random() * 1.6 - 0.8, sway: Math.random() * 6.28,
+    turn: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.25, ink: inks[i % inks.length],
+  }));
+  let last = performance.now();
+  const frame = (now) => {
+    const step = Math.min(50, now - last) / 16.7;  // in sixtieths of a second, so a slow frame moves a piece no further
+    last = now;
+    pen.clearRect(0, 0, width, height);
+    let falling = 0;
+    for (const piece of pieces) {
+      piece.y += piece.fall * step;
+      piece.x += (piece.drift + Math.sin(piece.sway + piece.y / 40)) * step;
+      piece.turn += piece.spin * step;
+      if (piece.y < height + 20) falling++;
+      pen.save();
+      pen.translate(piece.x, piece.y);
+      pen.rotate(piece.turn);
+      pen.fillStyle = piece.ink;
+      pen.fillRect(-piece.wide / 2, -piece.tall / 2, piece.wide, piece.tall * Math.abs(Math.cos(piece.turn * 2)) + 1);
+      pen.restore();
+    }
+    if (falling) requestAnimationFrame(frame);
+    else { window.removeEventListener("resize", fit); canvas.remove(); }
+  };
+  requestAnimationFrame(frame);
+}
+
 async function start() {
   config = await (await fetch("/api/config")).json();
   document.title = config.title;
@@ -716,6 +771,7 @@ async function start() {
   renderSteps();
   mountMark();
   await loadBoard();
+  if (rows.some((row) => row.rank === 1)) confetti();  // the results are in
   mountCountdown();  // after the board, which says whether a later phase has begun
   // Rows rise in once, on arrival; later redraws are immediate.
   setTimeout(() => document.getElementById("board").classList.remove("arriving"), 2500);
