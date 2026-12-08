@@ -176,6 +176,9 @@
   .panel td { padding: 5px 0; font-size: .9375rem; color: var(--fg); font-variant-numeric: tabular-nums; }
   .panel th.num, .panel td.num { text-align: right; padding-left: 24px; }
   .panel p { margin-top: 10px; font-size: .8125rem; color: var(--fg3); }
+  .panel tr.group td { padding-top: 14px; font-weight: 500; border-bottom: 1px solid var(--rule); }
+  .panel tr.group:first-child td { padding-top: 2px; }
+  .panel tr.member td:first-child { padding-left: 14px; }
 
   .board td.empty { padding: 56px 12px; text-align: center; color: var(--fg3); }
   .pages { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; margin-top: 1.75rem; }
@@ -387,7 +390,7 @@
 // and /api/me. Text is always inserted as text, never as HTML: team names are
 // chosen by participants.
 
-let config = { columns: [], rank_by: [], lower_is_better: [], fields: [], links: {} };
+let config = { columns: [], titles: {}, rank_by: [], lower_is_better: [], fields: [], links: {} };
 let rows = [];
 let phase = 1, phases = 1;  // the phase whose board is shown, and how many phases there have been
 const view = { phase: null, all: false, filters: {}, sort: null, page: 0, open: new Set() };  // phase: null is the current one
@@ -410,8 +413,8 @@ const asDate = (iso) => new Date(/Z|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z")
 const when = (iso) => asDate(iso).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 const primary = () => config.rank_by[0];
 const others = () => config.columns.filter((name) => name !== primary());
-// A metric as a column head: "pass_rate" reads "Pass rate".
-const title = (name) => { const words = String(name ?? "").replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
+// A metric as a column head: "pass_rate" reads "Pass rate", unless the competition gives it other words.
+const title = (name) => { const words = String(name ?? "").replace(/_/g, " "); return config.titles?.[name] ?? words.charAt(0).toUpperCase() + words.slice(1); };
 
 // The sign on a submission the organizers are reviewing.
 const FLAGGED = "Potentially invalid: flagged for review";
@@ -420,11 +423,22 @@ const flag = () => el("span", { class: "flag", role: "img", tabindex: "0", "aria
 function breakdown(rowsOfBreakdown) {
   if (!rowsOfBreakdown.length) return el("div", { class: "panel" }, el("p", {}, "No breakdown was recorded."));
   const names = [...new Set(rowsOfBreakdown.flatMap((row) => Object.keys(row.metrics)))];
+  const line = (kind, label, metrics) => el("tr", { class: kind }, el("td", {}, label), names.map((name) => el("td", { class: "num" }, number(metrics[name]))));
+  const mean = (members, name) => {
+    const values = members.map((row) => row.metrics[name]).filter((value) => value != null);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  };
+  // Datasets that name a group are listed under it, after a line with the group's mean.
+  const groups = [...new Set(rowsOfBreakdown.map((row) => row.group).filter(Boolean))];
+  const body = groups.flatMap((group) => {
+    const members = rowsOfBreakdown.filter((row) => row.group === group);
+    return [line("group", group, Object.fromEntries(names.map((name) => [name, mean(members, name)]))), ...members.map((row) => line("member", row.name, row.metrics))];
+  });
+  body.push(...rowsOfBreakdown.filter((row) => !row.group).map((row) => line(null, row.name, row.metrics)));
   return el("div", { class: "panel" },
     el("table", {},
       el("thead", {}, el("tr", {}, el("th", {}, "Dataset"), names.map((name) => el("th", { class: "num" }, title(name))))),
-      el("tbody", {}, rowsOfBreakdown.map((row) =>
-        el("tr", {}, el("td", {}, row.name), names.map((name) => el("td", { class: "num" }, number(row.metrics[name]))))))));
+      el("tbody", {}, body)));
 }
 
 function renderFilters() {

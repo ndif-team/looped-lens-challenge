@@ -468,6 +468,37 @@ def test_a_team_withdraws_a_finished_submission_for_good(client, state):
     assert kept.withdrawn and kept.results["metrics"]["accuracy"] == 0.9 and f"submissions/{better}.zip" in state.files(better)
 
 
+def test_a_final_score_ranks_ahead_and_a_row_without_one_has_no_place(competition, state):
+    """A board ranked on a metric that only some rows have: those rows lead, and a team whose
+    rows all lack it is listed after them without a place. A dataset's group reaches the page."""
+    competition.leaderboard.rank_by = ["final", "accuracy"]
+    competition.leaderboard.columns = ["accuracy", "final"]
+    competition.leaderboard.titles = {"accuracy": "Phase 1"}
+    competition.submission.rate_limit.max = 0
+    client = TestClient(space_app.create_app(competition, state, whoami=fake_whoami))
+
+    def scored(key, team, accuracy, final=None):
+        created = submit(client, key=key, team=team).json()
+        envelope = results(accuracy)
+        if final is not None:
+            envelope["metrics"]["final"] = final
+            envelope["breakdown"] = [{**row, "group": "Phase 1 datasets"} for row in envelope["breakdown"]]
+            envelope["breakdown"].append({"name": "Dataset E", "group": "Held-out datasets", "metrics": {"accuracy": 0.25}})
+        pipeline_wrote(state, created["id"], SCORED, report=report(), results=envelope)
+        return created["id"]
+
+    ada_best = scored("key-ada", "Ada", 0.95)
+    ada_last = scored("key-ada", "Ada", 0.90, final=0.60)
+    bob = scored("key-bob", "Bob", 0.99)  # never run on the held-out datasets
+
+    rows = client.get("/api/leaderboard").json()["rows"]
+    assert [(r["id"], r["rank"], r["best"]) for r in rows] == [(ada_last, 1, True), (bob, None, True), (ada_best, None, False)]
+    assert [(part["name"], part.get("group")) for part in rows[0]["breakdown"]] == [
+        ("Dataset A", "Phase 1 datasets"), ("Dataset B", "Phase 1 datasets"), ("Dataset E", "Held-out datasets")]
+    assert all("group" not in part for part in rows[1]["breakdown"])
+    assert client.get("/api/config").json()["titles"] == {"accuracy": "Phase 1"}
+
+
 def test_rank_key_handles_direction_and_missing_metrics(competition):
     competition.leaderboard.rank_by = ["error", "accuracy"]
     competition.leaderboard.lower_is_better = ["error"]

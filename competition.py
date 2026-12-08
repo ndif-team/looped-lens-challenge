@@ -164,6 +164,7 @@ class Leaderboard(_Section):
     rank_by: list[str] = Field(min_length=1)
     lower_is_better: list[str] = []
     columns: list[str] = []  # shown in this order; defaults to rank_by
+    titles: dict[str, str] = {}  # a column's heading, metric name to words; a metric left out is headed by its name
     # Teams shown as reference rows and left out of the ranking.
     baselines: list[str] = []
     intro: str = ""  # the line under the title

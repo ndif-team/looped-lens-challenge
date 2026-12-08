@@ -33,7 +33,9 @@ submission:
 
 leaderboard:
   rank_by: [pass_rate] # the mean of the scored datasets' pass rates
-  columns: [pass_rate]
+  # held_out and final are on a team's last phase 1 submission only: its mean over the two
+  # held-out datasets, and half that plus half its pass rate.
+  columns: [pass_rate, held_out, final]
 
 space:
   repo: NDIF/looped-lens-challenge

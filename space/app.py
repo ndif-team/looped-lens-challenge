@@ -125,6 +125,7 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
             "accent": competition.leaderboard.accent,
             "links": competition.leaderboard.links,
             "columns": competition.leaderboard.columns,
+            "titles": competition.leaderboard.titles,
             "rank_by": competition.leaderboard.rank_by,
             "lower_is_better": competition.leaderboard.lower_is_better,
             "fields": [f.model_dump() for f in competition.submission.fields],
