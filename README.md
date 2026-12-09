@@ -51,7 +51,8 @@ shows each team's best submission.
 
 On the leaderboard's page, under "Your submissions", the × beside a finished
 submission takes it off the leaderboard and out of your list for good. It
-still counts against your submission limit.
+still counts against your submission limit. The × is there while the
+submission's phase is open: a closed phase's leaderboard no longer changes.
 
 ## The questions
 
@@ -266,18 +267,24 @@ live competition. What is specific to this one:
   team its attempt back when a run failed through no fault of theirs, and
   shows them the reason. `remove` and `remove-team` delete for good: each
   lists what it will delete and asks for the id or the name to be typed.
-- **A team can withdraw its own finished submissions** on the page. A
-  withdrawn submission leaves the board and the team's list and still counts
-  against the team's limit. It is kept: `python manage.py submissions` lists
-  it as withdrawn, and deleting the `withdrawn` attribute from its item puts
-  it back.
+- **A team can withdraw its own finished submissions** on the page, while
+  the phase they were made in is open: a closed phase's board no longer
+  changes. A withdrawn submission leaves the board and the team's list and
+  still counts against the team's limit. It is kept: `python manage.py
+  submissions` lists it as withdrawn, and deleting the `withdrawn` attribute
+  from its item puts it back.
 - **Reviewing a submission.** `python manage.py flag ID "note"` marks one as
   possibly invalid while it is looked into, as the rules above describe. The
   note is optional and only its team is shown it. `unflag` clears the mark.
 - **Phases.** `python manage.py new-phase` starts the next phase. Submissions
   made from then on are ranked on a new board, which starts empty, the
-  reference row included; the page keeps a button for each earlier phase. A
-  submission belongs to the phase it was made in. Nothing else changes: to
+  reference row included; the page has a tab for each phase. A phase's board
+  can be ranked and set out in its own way: `leaderboard.phases` in the
+  configuration lists what each phase's board does differently (`rank_by`,
+  `columns`, `titles`, `intro`, `awards`), phase 1 first. `awards` names teams
+  that won a prize that is not a place on the board, team name to what it won:
+  the page marks the team's best row with it. A submission belongs to the
+  phase it was made in. Nothing else changes: to
   give a phase new datasets, deploy them while no submission is queued and
   start the phase straight after. Phase 1 closes at `PHASE_1_CLOSES` in
   `space/app.py`: from then until the next phase is started the leaderboard

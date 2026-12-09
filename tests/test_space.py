@@ -2,6 +2,7 @@
 dict of keys; the state machine's writes are made by hand with `pipeline_wrote`."""
 
 import io
+import itertools
 import json
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -328,10 +329,10 @@ def test_failures_are_explained_without_leaking(client, state):
     pipeline_wrote(state, created["id"], FAILED, report=report(), results=unusable)
     assert client.get(f"/api/submissions/{created['id']}", headers=headers).json()["error"] == "Dataset A: no readouts.jsonl in $OUTPUT_DIR"
 
-    noted = {**results(0.5), "message": "Passed 3 of 6 questions. dataset_b: 1 question without a readout. dataset_a: 2 lines for ids that are not this dataset's questions."}
+    noted = {**results(0.5), "message": "Layers read: 5, 9. dataset_b: 1 question without a readout. dataset_a: 2 lines for ids that are not this dataset's questions."}
     pipeline_wrote(state, created["id"], SCORED, report=report(), results=noted)
     shown = client.get(f"/api/submissions/{created['id']}", headers=headers).json()["results"]["message"]
-    assert shown == "Passed 3 of 6 questions. Dataset B: 1 question without a readout. Dataset A: 2 lines for ids that are not this dataset's questions."
+    assert shown == "Layers read: 5, 9. Dataset B: 1 question without a readout. Dataset A: 2 lines for ids that are not this dataset's questions."
 
 
 def test_leaderboard_ranks_best_per_team_and_keeps_secrets(competition, state):
@@ -398,6 +399,41 @@ def test_a_new_phase_has_a_board_of_its_own(client, state, monkeypatch):
     assert client.get("/api/leaderboard?phase=3").status_code == 404
 
 
+def test_a_phase_is_ranked_and_set_out_in_its_own_way(competition, state, monkeypatch):
+    """Phase 1 ended with a final score that only some rows have; phase 2 is ranked on accuracy
+    alone. Each board is ranked by its own phase's settings, and comes with them for the page."""
+    competition.leaderboard.rank_by = competition.leaderboard.columns = ["accuracy"]
+    competition.leaderboard.titles, competition.leaderboard.intro = {"accuracy": "Score"}, "Phase 2 is open."
+    competition.leaderboard.phases = [comp.PhaseBoard(rank_by=["final", "accuracy"], columns=["accuracy", "final"], titles={"accuracy": "Phase 1"}, intro="Phase 1 final results.", awards={"Bob": "Top of the public board"})]
+    competition.submission.rate_limit.max = 0
+    client = TestClient(space_app.create_app(competition, state, whoami=fake_whoami))
+    days = iter(datetime(2026, 1, day, tzinfo=timezone.utc) for day in range(1, 9))
+    monkeypatch.setattr("space.state.utcnow", lambda: next(days))
+
+    def scored(key, team, accuracy, final=None):
+        created = submit(client, key=key, team=team).json()
+        pipeline_wrote(state, created["id"], SCORED, report=report(), results=results(accuracy) | {"metrics": {"accuracy": accuracy} | ({"final": final} if final is not None else {})})
+        return created["id"]
+
+    ada, bob = scored("key-ada", "Ada", 0.6, final=0.5), scored("key-bob", "Bob", 0.9)
+    state.start_phase()
+    bob_again, ada_again = scored("key-bob", "Bob", 0.7), scored("key-ada", "Ada", 0.4)
+
+    def shown(query):
+        body = client.get("/api/leaderboard" + query).json()
+        return [(row["id"], row["rank"]) for row in body.pop("rows")], body
+
+    assert shown("?phase=1") == ([(ada, 1), (bob, None)], {"phase": 1, "phases": 2, "rank_by": ["final", "accuracy"], "lower_is_better": [], "columns": ["accuracy", "final"], "titles": {"accuracy": "Phase 1"}, "intro": "Phase 1 final results."})
+    assert shown("") == ([(bob_again, 1), (ada_again, 2)], {"phase": 2, "phases": 2, "rank_by": ["accuracy"], "lower_is_better": [], "columns": ["accuracy"], "titles": {"accuracy": "Score"}, "intro": "Phase 2 is open."})
+    # A prize that is not a place marks the team's best row, on the board of the phase it was won in.
+    awards = lambda query: {row["id"]: row["award"] for row in client.get("/api/leaderboard" + query).json()["rows"]}
+    assert awards("?phase=1") == {ada: None, bob: "Top of the public board"}
+    assert awards("") == {bob_again: None, ada_again: None}
+    # A team is told which phase each of its submissions was made in, newest first.
+    mine = client.get("/api/me", headers={"X-NDIF-API-Key": "key-ada"}).json()["submissions"]
+    assert [(s["id"], s["phase"]) for s in mine] == [(ada_again, 2), (ada, 1)]
+
+
 def test_a_closed_phase_takes_no_submissions_until_the_next_begins(competition, state, monkeypatch):
     closes = space_app.PHASE_1_CLOSES
     clock = {"now": closes - timedelta(seconds=1)}
@@ -417,6 +453,34 @@ def test_a_closed_phase_takes_no_submissions_until_the_next_begins(competition, 
 
     state.start_phase()
     assert submit(client, key="key-bob", team="Bob's Team").status_code == 200  # the next phase is open
+
+
+def test_a_team_cannot_withdraw_from_a_closed_phase(competition, state, monkeypatch):
+    """A closed phase's board no longer changes: a team can take a row off only the open one."""
+    hours, closes = itertools.count(), datetime(2026, 1, 3, tzinfo=timezone.utc)
+    monkeypatch.setattr("space.state.utcnow", lambda: datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(hours=next(hours)))
+    clock = {"now": closes - timedelta(days=1)}
+    monkeypatch.setattr(space_app, "utcnow", lambda: clock["now"])
+    competition.submission.rate_limit.max = 0
+    client = TestClient(space_app.create_app(competition, state, whoami=fake_whoami, closes=closes))
+    withdraw = lambda submission: client.delete(f"/api/submissions/{submission}", headers={"X-NDIF-API-Key": "key-ada"})
+
+    def scored():
+        created = submit(client).json()
+        score(state, created["id"], 0.9)
+        return created["id"]
+
+    first, second = scored(), scored()
+    assert withdraw(first).status_code == 200  # phase 1 is open
+
+    clock["now"] = closes  # phase 1 has closed, and no later phase has begun
+    refused = withdraw(second)
+    assert (refused.status_code, refused.json()["detail"]) == (403, "Phase 1 is closed: its leaderboard no longer changes")
+
+    state.start_phase()
+    assert withdraw(second).status_code == 403  # nor once phase 2 has begun
+    assert withdraw(scored()).status_code == 200  # phase 2 is open
+    assert [s.id for s in state.submissions() if not s.withdrawn] == [second]
 
 
 def test_a_flagged_submission_keeps_its_place_and_only_its_team_reads_the_note(client, state, monkeypatch):
@@ -502,7 +566,7 @@ def test_a_final_score_ranks_ahead_and_a_row_without_one_has_no_place(competitio
 def test_rank_key_handles_direction_and_missing_metrics(competition):
     competition.leaderboard.rank_by = ["error", "accuracy"]
     competition.leaderboard.lower_is_better = ["error"]
-    key = lambda **metrics: board._rank_key(metrics, competition)
+    key = lambda **metrics: board._rank_key(metrics, competition.leaderboard)
     assert key(error=0.1, accuracy=0.5) < key(error=0.2, accuracy=0.9)
     assert key(error=0.1, accuracy=0.9) < key(error=0.1, accuracy=0.5)
     assert key(error=0.9, accuracy=0.1) < key(error=None, accuracy=0.99)

@@ -19,6 +19,13 @@ def test_the_repository_holds_the_participants_config():
     assert competition.space.url == "https://ndif-looped-lens-challenge.hf.space"
 
 
+def test_a_phases_board_takes_the_leaderboards_settings_where_it_sets_none():
+    board = comp.Leaderboard(rank_by=["score"], titles={"score": "Score"}, intro="Now.", phases=[comp.PhaseBoard(rank_by=["final", "score"], columns=["score", "final"], intro="Then.")])
+    first, second = board.in_phase(1), board.in_phase(2)
+    assert (first.rank_by, first.columns, first.titles, first.intro) == (["final", "score"], ["score", "final"], {"score": "Score"}, "Then.")
+    assert (second.rank_by, second.columns, second.intro) == (["score"], ["score"], "Now.")  # a phase the list does not reach
+
+
 @pytest.mark.skipif(not comp.PROD_FILE.is_file(), reason="the organizers' configuration is not in the repository")
 def test_the_organizers_config():
     competition, public = comp.load(comp.PROD_FILE), comp.load()

@@ -2,7 +2,7 @@
 
     GET  /                       the leaderboard page
     GET  /api/config             what the page needs to know about the competition
-    GET  /api/leaderboard        a phase's scored submissions, ranked
+    GET  /api/leaderboard        a phase's scored submissions, ranked, and how its board is set out
     POST /api/submissions        submit a package            (NDIF key)
     GET  /api/submissions/{id}   one of your submissions     (NDIF key)
     DELETE /api/submissions/{id} withdraw one of them        (NDIF key)
@@ -121,6 +121,8 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
     def config() -> dict:
         return {
             "title": competition.title,
+            # The board's own settings (the intro, the columns and how they are ranked) are the
+            # ones a phase has unless it sets others: /api/leaderboard sends each phase's own.
             "intro": competition.leaderboard.intro,
             "accent": competition.leaderboard.accent,
             "links": competition.leaderboard.links,
@@ -139,12 +141,14 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
         """One phase's board: the current phase, unless an earlier one is asked for."""
         if time.monotonic() - board_cache["at"] > BOARD_CACHE_SECONDS:
             made = board.by_phase(state.submissions(), state.phase_starts())
-            board_cache.update(at=time.monotonic(), phases=[board.leaderboard(submissions, competition) for submissions in made])
+            board_cache.update(at=time.monotonic(), phases=[board.leaderboard(submissions, competition, number) for number, submissions in enumerate(made, start=1)])
         boards = board_cache["phases"]
         phase = len(boards) if phase is None else phase
         if not 1 <= phase <= len(boards):
             raise HTTPException(404, f"there is no phase {phase}")
-        return {"phase": phase, "phases": len(boards), "rows": boards[phase - 1]}
+        # A phase can be ranked and set out in its own way, so its board comes with how to show it.
+        settings = competition.leaderboard.in_phase(phase).model_dump(include={"intro", "columns", "titles", "rank_by", "lower_is_better"})
+        return {"phase": phase, "phases": len(boards), "rows": boards[phase - 1], **settings}
 
     # --------------------------------------------------------- participant --
 
@@ -228,10 +232,16 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
     @app.delete("/api/submissions/{submission_id}")
     def withdraw(submission_id: str, api_key: str | None = Header(None, alias="X-NDIF-API-Key")) -> dict:
         """Take one of the caller's finished submissions off the board and out
-        of its own list, for good. It is kept, and still counts against the limit."""
+        of its own list, for good. It is kept, and still counts against the limit.
+        Only while the phase it was made in is open: a closed phase's board no
+        longer changes."""
         submission = own(submission_id, api_key)
         if submission.status in IN_FLIGHT:
             raise HTTPException(409, f"this submission is {submission.status}; it can be withdrawn once it has finished")
+        starts = state.phase_starts()
+        number = board.phase_of(submission, starts)
+        if number <= len(starts) or closed():  # a later phase has begun, or phase 1 has closed
+            raise HTTPException(403, f"Phase {number} is closed: its leaderboard no longer changes")
         state.withdraw(submission.id)
         board_cache["at"] = 0.0  # the board is worked out again on its next request
         return {"id": submission.id}
@@ -242,9 +252,11 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
         name = state.team_of(email)
         everyone = state.submissions()
         mine = [s for s in everyone if s.email == email]
+        starts = state.phase_starts()
         return {
             "team": name,
             "rate_limit": board.rate_limit(mine, name or "", competition, utcnow()),
+            # Every phase's together, newest first: the page lists them under the phase each was made in.
             "submissions": [
                 board.describe(
                     s,
@@ -252,6 +264,7 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
                     progress=state.progress(s.id) if s.status == "running" else None,
                     queued_ahead=queued_ahead(s, everyone),
                 )
+                | {"phase": board.phase_of(s, starts)}
                 for s in reversed(mine)
                 if not s.withdrawn
             ],

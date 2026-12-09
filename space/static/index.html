@@ -42,6 +42,7 @@
     --ink-purple: #b771cf;  /* the left end of NDIF's logo; first place */
     --ink-mid: #7890e6;     /* its middle; second place */
     --ink-blue: #38affd;    /* its right end; third place */
+    --ink-gold: #f2b93b;    /* the crown's; a prize that is not a place */
     --ink-black: #000;
     --accent: var(--ink-purple);  /* link underlines on hover; competition.yaml can change it */
 
@@ -133,6 +134,16 @@
   .btn.dark:hover::before, .btn[aria-pressed="true"]:hover::before { opacity: .18; }
   .btn.small { min-height: 34px; padding: 0 15px; font-size: 14px; }
 
+  /* One tab for each phase, once there has been a second: each phase has a board of its own. */
+  .tabs { display: flex; justify-content: center; gap: 2.25rem; margin-top: 30px; }
+  .tabs[hidden] { display: none; }
+  .tabs button { padding: 0 1px 7px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font: 500 1.0625rem/1.2 var(--sans); letter-spacing: -.01em; color: var(--fg3); transition: color .18s, border-color .18s; }
+  .tabs button:hover { color: var(--fg); }
+  .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); }
+  /* The phase that is taking submissions carries a dot, with a ring that spreads from it and fades. */
+  .tabs .live { position: relative; display: inline-block; width: 7px; height: 7px; margin-right: .5rem; border-radius: 50%; background: var(--accent); vertical-align: .14em; }
+  .tabs .live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; }
+
   .filters { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin: 28px 0 0; padding-inline: var(--gutter); min-height: 34px; }
   .filters .gap { width: .75rem; }
 
@@ -157,6 +168,8 @@
     display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
     font: 500 .875rem/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--fg3);
   }
+  /* A team with a prize that is not a place has a disc too, in the crown's gold, and what it won under its name. */
+  .awarded .disc { background: var(--ink-gold); color: #000; }
   .place-1 .disc { background: var(--ink-purple); color: #000; }
   .place-2 .disc { background: var(--ink-mid); color: #000; }
   .place-3 .disc { background: var(--ink-blue); color: #000; }
@@ -199,6 +212,8 @@
   .pages.top span { margin-right: .375rem; font-size: .875rem; font-variant-numeric: tabular-nums; }
   .pages.top .btn { width: 34px; padding: 0 0 3px; font-size: 1.5rem; }
   .board-wrap > .note { margin-top: 1.25rem; text-align: center; }
+  .board-wrap > .about { max-width: var(--measure); margin: .5rem auto 0; }
+  .board-wrap > .about:empty { display: none; }
 
   /* ---------- sections under the board ---------- */
 
@@ -227,6 +242,7 @@
   .mine td.status { color: var(--fg); font-weight: 500; }
   .mine td.when, .mine td.detail { color: var(--fg3); }
   .mine td.score { color: var(--fg); }
+  .mine td.other { color: var(--fg3); padding-left: 12px; white-space: nowrap; }
   .mine td.remove { width: 1%; padding: 10px 0 0 10px; }
   .mine td.remove button { display: block; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg3); font-size: 1.125rem; line-height: 1; cursor: pointer; transition: background-color .18s, color .18s; }
   .mine td.remove button:hover { background: var(--tint); color: var(--fg); }
@@ -276,7 +292,9 @@
   /* ---------- motion ---------- */
 
   /* The rows rise in once, when the board first arrives. */
+  @keyframes live { from { transform: scale(1); opacity: .5; } to { transform: scale(3); opacity: 0; } }
   @media (prefers-reduced-motion: no-preference) {
+    .tabs .live::after { animation: live 2.2s ease-out infinite; }
     @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
     @keyframes give { from { opacity: 0; transform: scale(.55); } }
     .hole { animation: give .16s cubic-bezier(.2, 1.5, .4, 1) both; }
@@ -312,6 +330,10 @@
     .mine td { padding: 0; }
     .mine td.status { grid-column: 1; grid-row: 1; }
     .mine td.score { grid-column: 2; grid-row: 1; }
+    /* The other scores go under the row, each with its column's name; one the submission does not have is left out. */
+    .mine td.other { grid-column: 1 / -1; padding: 0; text-align: left; font-size: .8125rem; }
+    .mine td.other::before { content: attr(data-label) " "; }
+    .mine td.other.none { display: none; }
     .mine td.when { grid-column: 1; grid-row: 2; }
     .mine td.remove { grid-column: 2; grid-row: 2; justify-self: end; width: auto; padding: 0; margin: -1px -7px -1px 0; }
     .mine td.detail { grid-column: 1 / -1; }
@@ -343,6 +365,7 @@
     </div>
     <p class="page-name">Leaderboard</p>
     <h1 id="title">&nbsp;</h1>
+    <nav class="tabs" id="phases" role="tablist" aria-label="Phases of the competition" hidden></nav>
     <p class="intro" id="intro"></p>
     <!-- How long Phase 1 stays open. The script keeps it running. Once the phase has closed, one line says so in its place. -->
     <div class="countdown" id="countdown" role="timer" hidden>
@@ -368,6 +391,7 @@
     <table class="board arriving" id="board" aria-label="Ranked submissions"></table>
     <nav class="pages" id="pages" aria-label="Pages of the board" hidden></nav>
     <p class="note">Select a row to see its score on each dataset.</p>
+    <p class="note about" id="about"></p>
   </div>
 
   <section class="section" aria-labelledby="yours-title">
@@ -380,7 +404,7 @@
     <div id="me"></div>
   </section>
 
-  <section class="section" aria-labelledby="enter-title">
+  <section class="section" id="enter" aria-labelledby="enter-title">
     <h2 id="enter-title">How to enter</h2>
     <ol class="howto" id="steps"></ol>
   </section>
@@ -416,7 +440,15 @@ function el(tag, attributes = {}, ...children) {
 }
 
 const number = (value) => (value == null ? "—" : Number(value).toFixed(4));
-const duration = (s) => (s == null ? "—" : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`);
+// Rounded before it is split into parts: 299.9 seconds is "5m 0s", not "4m 60s".
+function duration(s) {
+  if (s == null) return "—";
+  s = Math.round(s);
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  const minutes = Math.round(s / 60);
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
 const asDate = (iso) => new Date(/Z|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z");
 const when = (iso) => asDate(iso).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 const primary = () => config.rank_by[0];
@@ -449,16 +481,32 @@ function breakdown(rowsOfBreakdown) {
       el("tbody", {}, body)));
 }
 
+// Once a second phase has begun, each phase has a tab, so that an earlier board can still be read.
+// A phase's board has its own columns, so what was sorted and opened on another does not carry over.
+function renderTabs() {
+  const tabs = document.getElementById("phases");
+  tabs.toggleAttribute("hidden", phases < 2);
+  // The tab is marked at once: a long board takes a moment to arrive.
+  const open = (number) => async () => { Object.assign(view, { phase: number === phases ? null : number, sort: null, page: 0 }); view.open.clear(); phase = number; renderTabs(); await loadBoard(); if (phase === number) celebrate(); };
+  tabs.replaceChildren(...Array.from({ length: phases }, (_, i) => el("button", { type: "button", role: "tab", "aria-selected": String(i + 1 === phase), title: ongoing(i + 1) ? "Taking submissions" : "Closed", onclick: open(i + 1) },
+    ongoing(i + 1) ? el("span", { class: "live", "aria-hidden": "true" }) : null, `Phase ${i + 1}`)));
+}
+
+// Whether a phase is the one taking submissions: the last to have begun, unless it has closed.
+const ongoing = (number) => number === phases && !closed();
+
+// What the competition says about a board (how its scores are worked out) is the line under the
+// title while there is one phase. With a tab for each phase it goes under the board, and the
+// line under the tabs only says whether the phase shown is ongoing: see renderMeta.
+function renderIntro() {
+  document.getElementById("intro").textContent = phases < 2 ? config.intro : "";
+  document.getElementById("about").textContent = phases < 2 ? "" : config.intro;
+}
+
 function renderFilters() {
   const bar = document.getElementById("filters");
   const pill = (label, pressed, onclick, hint) => el("button", { class: "btn small", type: "button", "aria-pressed": String(pressed), onclick, title: hint }, label);
   bar.replaceChildren();
-  // Once a second phase has begun, each phase has a button, so that an earlier board can still be read.
-  if (phases > 1) {
-    const open = (number) => () => { view.phase = number === phases ? null : number; view.page = 0; loadBoard(); };
-    for (let number = 1; number <= phases; number++) bar.append(pill(`Phase ${number}`, number === phase, open(number)));
-    bar.append(el("span", { class: "gap" }));
-  }
   for (const field of config.fields) {
     const pick = (choice) => () => { view.filters[field.name] = choice; view.page = 0; render(); };
     bar.append(pill("All", !view.filters[field.name], pick(null)));
@@ -514,9 +562,13 @@ function mountCountdown() {
   setInterval(renderCountdown, 1000);
 }
 
+// The line over the board: when it was read and, with a tab for each phase, whether the phase
+// shown is ongoing, and a link to what the challenge's page says of that phase. A closed phase's
+// board no longer changes, so it only says that it is closed.
 function renderMeta() {
-  const updated = new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  document.getElementById("meta").textContent = `Updated at ${updated}.`;
+  const updated = `Updated at ${new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.`;
+  const details = el("a", { href: `https://ndif.us/looped-lens-challenge/#phase-${phase}` }, `Phase ${phase} details`);
+  document.getElementById("meta").replaceChildren(...(phases < 2 ? [updated] : [ongoing(phase) ? `Ongoing. ${updated} ` : "Closed. ", details]));
 }
 
 function renderBoard() {
@@ -544,11 +596,11 @@ function renderBoard() {
   shown.slice(view.page * PAGE_ROWS, (view.page + 1) * PAGE_ROWS).forEach((row, i) => {
     const opened = view.open.has(row.id);
     const toggle = () => { opened ? view.open.delete(row.id) : view.open.add(row.id); render(); };
-    const kinds = ["entry", row.rank && row.rank <= 3 && `place-${row.rank}`, row.baseline && "baseline", !row.best && "earlier", opened && "opened"].filter(Boolean).join(" ");
+    const kinds = ["entry", row.rank && row.rank <= 3 && `place-${row.rank}`, row.award && "awarded", row.baseline && "baseline", !row.best && "earlier", opened && "opened"].filter(Boolean).join(" ");
     const tags = [row.baseline ? "Baseline" : row.best ? null : "Earlier submission", ...Object.values(row.fields)].filter(Boolean);
     body.append(el("tr", { class: kinds, style: `--i:${i}`, tabindex: "0", "aria-expanded": String(opened), onclick: toggle, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } } },
       el("td", { class: "rank" }, row.rank ? el("span", { class: "disc" }, row.rank) : null),
-      el("td", { class: "name" }, row.team, row.flagged ? flag() : null, tags.length ? el("small", {}, tags.join(", ")) : null),
+      el("td", { class: "name" }, row.team, row.flagged ? flag() : null, row.award ? el("small", {}, row.award) : null, tags.length ? el("small", {}, tags.join(", ")) : null),
       el("td", { class: "when" }, when(row.submitted_at)),
       el("td", { class: "time num" }, duration(row.seconds)),
       others().map((name) => el("td", { class: "other num" }, number(row.metrics[name]))),
@@ -585,7 +637,11 @@ function renderPages(pages, count) {
     button("›", view.page + 1, { disabled: view.page === pages - 1, title: "Next page", "aria-label": "Next page" })));
 }
 
-function render() { renderFilters(); renderMeta(); renderBoard(); }
+function render() {
+  renderTabs(); renderIntro(); renderFilters(); renderMeta(); renderBoard(); renderMe();
+  // How to enter is for a phase that can be entered.
+  document.getElementById("enter").toggleAttribute("hidden", !ongoing(phase));
+}
 
 function describe(submission) {
   if (submission.status === "queued") return submission.queued_ahead ? `Queued, ${submission.queued_ahead} ahead` : "Queued, next up";
@@ -593,30 +649,39 @@ function describe(submission) {
   return submission.status[0].toUpperCase() + submission.status.slice(1);
 }
 
-function renderMe(me) {
-  const box = document.getElementById("me");
-  if (!me.team) return box.replaceChildren(el("p", { class: "allowance" }, closed() ? "This NDIF account has not submitted. Phase 1 is now closed." : "This NDIF account has not submitted yet. The steps below show how to enter."));
+let me = null;  // what the leaderboard last said of the reader's own team, every phase together
+
+// The reader's own submissions in the phase shown: the list follows the tabs. What is left of the
+// allowance is said only for the phase that is taking submissions.
+function renderMe() {
+  if (!me) return;
+  const box = document.getElementById("me"), open = ongoing(phase);
+  if (!me.team) return box.replaceChildren(el("p", { class: "allowance" }, open ? "This NDIF account has not submitted yet. The steps below show how to enter." : `This NDIF account has not submitted. Phase ${phase} is now closed.`));
   const limit = me.rate_limit;
-  const allowance = closed() ? "Phase 1 is now closed: no more submissions are accepted." : limit.remaining == null ? "No limit on submissions." : `${limit.remaining} of ${limit.max} submissions left in this ${limit.window_hours}-hour window` + (limit.retry_at ? `; the next opens ${when(limit.retry_at)}.` : ".");
+  const allowance = !open ? `Phase ${phase} is now closed: no more submissions are accepted${phases > 1 ? " in it" : ""}.` : limit.remaining == null ? "No limit on submissions." : `${limit.remaining} of ${limit.max} submissions left in this ${limit.window_hours}-hour window` + (limit.retry_at ? `; the next opens ${when(limit.retry_at)}.` : ".");
+  const submissions = me.submissions.filter((s) => s.phase === phase);
+  const width = 5 + others().length;
   box.replaceChildren(
     el("p", { class: "team" }, me.team),
     el("p", { class: "allowance" }, allowance),
     el("table", { class: "mine" },
-      el("thead", {}, el("tr", {}, el("th", {}, "Status"), el("th", {}, "Submitted"), el("th", {}, "Notes"), el("th", { class: "num" }, title(primary())), el("th", {}))),
-      el("tbody", {}, me.submissions.length ? me.submissions.flatMap((s) => [
+      // The board's columns, as on the board: a submission can have a score in one and none in another.
+      el("thead", {}, el("tr", {}, el("th", {}, "Status"), el("th", {}, "Submitted"), el("th", {}, "Notes"), others().map((name) => el("th", { class: "num" }, title(name))), el("th", { class: "num" }, title(primary())), el("th", {}))),
+      el("tbody", {}, submissions.length ? submissions.flatMap((s) => [
         el("tr", {},
           el("td", { class: "status" }, el("i", { class: "state " + s.status }), describe(s), s.flagged ? flag() : null),
           el("td", { class: "when" }, when(s.submitted_at)),
           el("td", { class: "detail" }, Object.values(s.fields).join(", ")),
+          others().map((name) => el("td", { class: "other num" + (s.results?.metrics[name] == null ? " none" : ""), "data-label": title(name) }, number(s.results?.metrics[name]))),
           el("td", { class: "score num" }, s.results ? number(s.results.metrics[primary()]) : "—"),
-          // A finished submission can be taken off the leaderboard by its team.
-          el("td", { class: "remove" }, ["scored", "failed"].includes(s.status) ? el("button", { type: "button", title: "Remove from the leaderboard", "aria-label": "Remove this submission from the leaderboard", onclick: () => withdraw(s) }, "×") : null)),
+          // A finished submission can be taken off the leaderboard by its team, until its phase closes.
+          el("td", { class: "remove" }, open && ["scored", "failed"].includes(s.status) ? el("button", { type: "button", title: "Remove from the leaderboard", "aria-label": "Remove this submission from the leaderboard", onclick: () => withdraw(s) }, "×") : null)),
         // Why a submission failed gets the full width of the table, under its row.
-        s.error ? el("tr", { class: "reason" }, el("td", { colspan: "5" }, el("pre", { class: "log" }, s.error))) : null,
+        s.error ? el("tr", { class: "reason" }, el("td", { colspan: String(width) }, el("pre", { class: "log" }, s.error))) : null,
         // So does what the organizers wrote when they flagged it.
-        s.flag_note ? el("tr", { class: "reason" }, el("td", { colspan: "5" }, el("p", { class: "flag-note" }, `Flagged for review: ${s.flag_note}`))) : null,
+        s.flag_note ? el("tr", { class: "reason" }, el("td", { colspan: String(width) }, el("p", { class: "flag-note" }, `Flagged for review: ${s.flag_note}`))) : null,
       ]) :
-        el("tr", {}, el("td", { colspan: "5" }, "No submissions yet.")))));
+        el("tr", {}, el("td", { colspan: String(width) }, open ? "No submissions yet." : `No submissions in Phase ${phase}.`)))));
 }
 
 async function withdraw(submission) {
@@ -633,14 +698,18 @@ const REGISTRATION_URL = "https://forms.gle/enBNFNUBDj5SWvfC9";
 function renderSteps() {
   const flags = config.fields.map((field) => ` --${field.name} ${field.choices[0]}`).join("");
   const link = (url, text) => el("a", { href: url }, text);
+  const code = (text) => el("code", {}, text);
   const repository = (config.links || {}).GitHub;
+  // The steps of the challenge's own page (ndif.us/looped-lens-challenge/#how-to-enter), which change with it.
   const steps = [
     [["Get an NDIF API key at ", link(KEY_URL, "login.ndif.us"), "."]],
-    [["Register for the challenge with the ", link(REGISTRATION_URL, "registration form"), ". Use the email your NDIF key was created with."]],
-    repository ? [["Clone the ", link(repository, "repository"), " and install it."], `git clone ${repository}\ncd ${repository.split("/").pop()}\nuv sync && source .venv/bin/activate\nexport NDIF_API_KEY=...`] : null,
-    ["Run your method on the public datasets and see its score, with full errors.", "python submit.py --local"],
-    ["Submit it. Name your team the first time; the name stays with your NDIF account.", `python submit.py --team "Your team"${flags} --wait`],
-    ["Check on a submission, or see how many you have left.", "python submit.py --status"],
+    [["Register for the challenge with the ", link(REGISTRATION_URL, "registration/waitlist form"), ". Use the email your NDIF key was created with."]],
+    repository ? [["Clone the ", link(repository, "repository"), " and install it with ", link("https://docs.astral.sh/uv/", "uv"), "."], `git clone ${repository}\ncd ${repository.split("/").pop()}\nuv sync && source .venv/bin/activate\nexport NDIF_API_KEY=...`] : null,
+    [["Run the starter logit lens on the 10 practice questions. It executes on NDIF and is scored on your machine by exact matching. To score with the leaderboard's judge instead, run ", code("uv sync --group evaluator"), " and set ", code("OPENAI_API_KEY"), "."], "python submit.py --local"],
+    [["Write your lens as a function in ", code("submission/lenses.py"), ". We run the model, then call the function once per layer visit with the state at the question's read position. It returns up to 10 token ids, best first. Trained weights go on the Hugging Face Hub and are loaded with ", code("lenses.fetch"), "."],
+      "def my_lens(model, h, block_states, layer):\n    # h: the running state entering this layer visit, shape [2304]\n    # block_states: states set aside by earlier blocks, shape [blocks, 2304]\n    scores = model.lm_head(model.model.language_model.norm(h))\n    return scores.float().topk(10).indices"],
+    [["Name the function in ", code("submission/submission.yaml"), ", with up to 10 of the model's 48 layer visits. The same visits are read for every question."], "lens: lenses.my_lens\nlayers: [12, 24, 36, 44, 47]"],
+    ["Submit. The team name is needed the first time only, and one NDIF account is one team. Your best score appears on the board above.", `python submit.py --team "My Team"${flags} --wait\npython submit.py --status`],
   ].filter(Boolean);
   document.getElementById("steps").replaceChildren(...steps.map(([text, command]) => el("li", {}, el("div", {}, text), command ? el("pre", {}, el("code", {}, command)) : null)));
 }
@@ -699,8 +768,15 @@ function mountMark() {
   mark.addEventListener("click", () => { if (!fall) { extra = extra * 1.2 + KICK; wake(); } });
 }
 
+// A phase's board comes with how it is set out: what is said about it, its columns and what it
+// is ranked on. Those replace the competition's own, which /api/config gave.
 async function loadBoard() {
-  ({ rows, phase, phases } = await (await fetch("/api/leaderboard" + (view.phase ? `?phase=${view.phase}` : ""))).json());
+  const asked = view.phase;
+  const answer = await (await fetch("/api/leaderboard" + (asked ? `?phase=${asked}` : ""))).json();
+  if (asked !== view.phase) return;  // the reader has opened another phase's tab since
+  let board;
+  ({ rows, phase, phases, ...board } = answer);
+  Object.assign(config, board);
   render();
 }
 
@@ -709,8 +785,15 @@ async function loadMe() {
   if (!key) return;
   const response = await fetch("/api/me", { headers: { "X-NDIF-API-Key": key } });
   const body = await response.json();
-  if (response.ok) renderMe(body);
+  me = response.ok ? body : null;
+  if (me) renderMe();
   else document.getElementById("me").replaceChildren(el("p", { class: "problem" }, body.detail || "Could not load your submissions."));
+}
+
+// Confetti for a phase that has ended with its results in: when the page opens on one, and each
+// time the reader opens its tab. Not while some is still falling.
+function celebrate() {
+  if (!ongoing(phase) && rows.some((row) => row.rank === 1) && !document.querySelector(".confetti")) confetti();
 }
 
 // Confetti in the logo's inks falls from the top of the window once, then the canvas is taken away.
@@ -764,15 +847,14 @@ async function start() {
   config = await (await fetch("/api/config")).json();
   document.title = config.title;
   document.getElementById("title").textContent = config.title;
-  document.getElementById("intro").textContent = config.intro;
   if (config.accent) document.documentElement.style.setProperty("--accent", config.accent);
   document.getElementById("links").replaceChildren(...Object.entries(config.links || {}).map(([label, url]) => el("a", { href: url }, label)));
   document.getElementById("me-form").addEventListener("submit", (event) => { event.preventDefault(); loadMe(); });
   renderSteps();
   mountMark();
   await loadBoard();
-  if (rows.some((row) => row.rank === 1)) confetti();  // the results are in
   mountCountdown();  // after the board, which says whether a later phase has begun
+  celebrate();
   // Rows rise in once, on arrival; later redraws are immediate.
   setTimeout(() => document.getElementById("board").classList.remove("arriving"), 2500);
   setInterval(() => { loadBoard(); loadMe(); }, 30000);

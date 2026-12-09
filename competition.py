@@ -159,6 +159,18 @@ class Submission(_Section):
     max_concurrent: int = 4
 
 
+class PhaseBoard(_Section):
+    """What one phase's board does differently from the leaderboard's own settings. A setting
+    left out here is the leaderboard's."""
+
+    rank_by: list[str] | None = Field(default=None, min_length=1)
+    lower_is_better: list[str] | None = None
+    columns: list[str] | None = None
+    titles: dict[str, str] | None = None
+    intro: str | None = None
+    awards: dict[str, str] | None = None
+
+
 class Leaderboard(_Section):
     # Metric names from the evaluator's results. The first ranks; the rest break ties.
     rank_by: list[str] = Field(min_length=1)
@@ -167,15 +179,26 @@ class Leaderboard(_Section):
     titles: dict[str, str] = {}  # a column's heading, metric name to words; a metric left out is headed by its name
     # Teams shown as reference rows and left out of the ranking.
     baselines: list[str] = []
-    intro: str = ""  # the line under the title
+    # A prize that is not a place on this board, team name to what it won: the team's best row
+    # is marked with it.
+    awards: dict[str, str] = {}
+    intro: str = ""  # what the page says about the board: under the title, or under the board once it has a tab for each phase
     accent: str = "#b771cf"  # the colour a link's underline takes under the pointer
     links: dict[str, str] = {}  # shown in the page's header, label to address
+    # Each phase has a board of its own. This lists what a phase's board does differently,
+    # phase 1 first; a phase with no entry here is ranked and shown by the settings above.
+    phases: list[PhaseBoard] = []
 
     @model_validator(mode="after")
     def _default_columns(self) -> "Leaderboard":
         if not self.columns:
             self.columns = list(self.rank_by)
         return self
+
+    def in_phase(self, number: int) -> "Leaderboard":
+        """The settings of one phase's board. The first phase is 1."""
+        own = self.phases[number - 1].model_dump(exclude_none=True) if 1 <= number <= len(self.phases) else {}
+        return self.model_copy(update=own)
 
 
 class Space(_Section):
