@@ -60,10 +60,11 @@ shell that has not activated `.venv` has a different `python`.
    also needs `--team "<name>"`: ask them for the name, which is 2 to 40
    characters, must not be taken, and stays with their NDIF account.
 
-**Running questions of your own.** The leaderboard runs the entry on four
-datasets, named `dataset_a`, `dataset_b`, `dataset_c` and `dataset_d`. What kind of question
-each holds is not published, and they are not all of the practice set's kind. An
-entry that crashes on one of them fails the whole submission, with no log.
+**Running questions of your own.** The leaderboard runs the entry on five
+datasets, named `dataset_a`, `dataset_b`, `dataset_c`, `dataset_d` and
+`dataset_e`. What kind of question each holds is not published, and they are
+not all of the practice set's kind. An entry that crashes on one of them fails
+the whole submission, with no log.
 Before submitting, write a few questions that differ from the practice ones, put
 them in a directory as `questions.jsonl`, and start the entry on it the way the
 leaderboard does:
@@ -71,14 +72,14 @@ leaderboard does:
 ```bash
 cd submission
 DATASET_NAME=mine DATASET_PATH=/path/to/that/directory OUTPUT_DIR=/path/to/an/output/directory \
-  MODEL_ID=thinkingmachines/Inkling-2-Mini NDIF_HOST=https://api.ndif.us ../.venv/bin/python main.py
+  MODEL_ID=thinkingmachines/Inkling-2-Mini NDIF_HOST=https://api.ndif.us ../.venv/bin/python ../runner/lens.py submission.yaml
 ```
 
 A question needs `id`, `model_input`, `read_position` and `read_token`.
 `model_input` is either the prompt as it is or the prompt inside the model's
 chat format with the reply started, as in the practice questions: try both.
 `read_position` is the index of the last token and `read_token` is that token's
-text: the starter checks both and stops if they disagree. An entry must not
+text: the runner checks both and stops if they disagree. An entry must not
 depend on `$DATASET_NAME` being a name it knows.
 
 **Reading a local run.** It prints pass rates only. To see which questions
@@ -95,11 +96,6 @@ failed, compare what the lens wrote with the answers:
 - **Do not use the leaderboard to find errors.** A run that fails there returns
   no log, because a log could quote the hidden questions. Submit only an entry
   that passes `--local` and has run on questions of your own.
-- **A local run can send fewer requests than the leaderboard.** The practice set
-  is 10 questions and a scored dataset is 90 or 100. The starter sends up to 100
-  questions per request, so it sends one request per dataset in both places. If
-  you lower that number, run once with it below 10 before submitting, so that
-  the code between requests runs too.
 - **A team can submit once every 6 hours.** A submission that fails on the
   entry's own error uses the attempt up; `submit.py --status` shows when the
   next one opens. A submission takes about 12 minutes, its judging is paid for
@@ -124,26 +120,79 @@ failed, compare what the lens wrote with the answers:
   lens's source from disk when it builds a request, and a changed file breaks
   the requests that follow.
 
-## What an entry must do
+## The submission format
 
-The leaderboard starts `submission/main.py` (or `main.ipynb`) once per dataset,
-in the `submission/` directory, with `DATASET_NAME`, `DATASET_PATH`,
-`OUTPUT_DIR`, `MODEL_ID` and the participant's credentials in the environment.
-It reads `$DATASET_PATH/questions.jsonl` and writes `$OUTPUT_DIR/readouts.jsonl`,
-one line per question. The README gives both formats.
+An entry is two things in `submission/`: a lens, which is one Python function,
+and `submission.yaml`, which names that function and the layer visits it reads.
+
+```yaml
+lens: lenses.logit_lens       # module.function, a module of submission/
+layers: [12, 24, 36, 44, 47]  # the layer visits to read
+```
+
+```python
+def logit_lens(model, h, block_states, layer):
+    scores = model.lm_head(model.model.language_model.norm(h))
+    return scores.float().topk(10).indices
+```
+
+The leaderboard runs the model; the entry does not. For each question it runs
+one forward pass on NDIF and then, still on NDIF, calls the lens once per layer
+visit listed. It writes the readouts itself. Each call gets:
+
+| Argument | What it is |
+|---|---|
+| `model` | The model on NDIF, an `nnsight.TransformersModel`. |
+| `h` | The running state of the current block as it enters the layer visit, at the question's read position. A tensor of shape [2304]. |
+| `block_states` | The states set aside by the blocks before it, at the same position, oldest first. A tensor of shape [blocks, 2304], with 0 to 4 blocks. |
+| `layer` | The layer visit's number, 0 to 47. |
+
+Both tensors are `torch.bfloat16`, carry no gradient, and are on the GPU of the
+layer they were read at, which is not the same GPU for every visit. The lens
+returns token ids of the model's vocabulary, best first, as a tensor of integers
+or a list of `int`. The first 10 are used. The docstring at the top of
+`submission/lenses.py` has the details.
+
+**What a lens can do:**
+
+- **Read either state, or both.** `h` alone, as the starter does,
+  `block_states`, or a mix of the two. The model's own mix is
+  `model.model.language_model.final_input`.
+- **Treat each layer visit differently.** `layer` says which visit a call is
+  for, so one function can hold different weights for each.
+- **Call the model's modules** on what it was given, as the starter does with
+  the final norm and the unembedding.
+- **Use trained weights.** Publish them to the Hugging Face Hub and fetch them
+  on NDIF with `lenses.fetch`.
+- **Use helpers.** Other functions and classes of the lens's own module, and
+  the packages NDIF has: the standard library, torch, numpy, transformers and
+  nnsight among others.
+
+**What a lens cannot do:**
+
+- **See the question.** It is not given the prompt, another position, or which
+  question it is reading. The two tensors are all it has.
+- **Change the forward pass.** The model has finished running when the lens is
+  called, so there is nothing to intervene on or to steer.
+- **Choose where to read for each question.** The same layer visits are read
+  for every question, and each question sets its own read position.
+- **Run the questions itself.** There is no `main.py`, no loop over a dataset
+  and no `readouts.jsonl` for the entry to write. The leaderboard only calls
+  the function.
+- **Leave its environment.** It cannot read the model's weights, add a package,
+  or reach anything but NDIF and Hugging Face. See below.
 
 | Rule | What breaking it costs |
 |---|---|
-| A line for every question | A question with no line fails. |
-| 1 to 10 readouts on a line, each with a different layer label | The question fails. |
-| Each token at most 64 characters | The question fails. |
-| At most 10 tokens per readout, as text, best first | Tokens after the tenth are ignored. |
-| One line per question, every line a JSON object | The whole submission is not scored. |
-| The run exits with code 0 for every dataset | The whole submission fails. |
+| `submission.yaml` has a `lens` and a `layers` entry, and `lens` is `module.function` for a module in `submission/` | `submit.py` refuses the entry and says what is wrong. |
+| `layers` lists 1 to 10 layer visits, whole numbers in ascending order, none twice | The same. |
+| The module has that function, and every layer visit is between 0 and 47 | The run stops before it reads anything, and the submission fails. |
+| Every call returns integer token ids of the model's vocabulary, without raising | The whole submission fails. |
+| At most 10 token ids per call, best first | Ids after the tenth are ignored. |
 | 60 minutes for the whole run, all datasets together, and 200 MB for the entry | The submission fails or is refused. |
 
-A readout's entries are tokens of the model's vocabulary, written as text. The
-judge is told that each one is a single token read from one activation.
+The leaderboard writes each returned id out as that token's text. The judge is
+told that each one is a single token read from one activation.
 
 The environment is fixed:
 
@@ -152,10 +201,10 @@ The environment is fixed:
   Hugging Face. Nothing else.
 - **Weights of the model:** code on NDIF cannot read them. It can call the
   model's modules (`model.lm_head(x)`).
-- **Request size:** NDIF accepts requests up to about 1 MB, and a tensor used
-  inside a trace travels in the request. Trained weights go to the Hugging Face
-  Hub and are fetched on NDIF with `lenses.fetch`, which returns them on the
-  CPU: move each to the device and dtype of the activation it meets.
+- **Request size:** NDIF accepts requests up to about 1 MB, and the lens's
+  module travels in each one. Trained weights go to the Hugging Face Hub and
+  are fetched on NDIF with `lenses.fetch`, which returns them on the CPU: move
+  each to the device and dtype of the activation it meets.
 
 ## How the score is computed
 
@@ -175,30 +224,18 @@ The README states the rules. These are the consequences for a lens:
   other scored questions it is something the model works out on the way to its
   answer and never writes.
 
-## Making an entry efficient
+## Making a lens efficient
 
-- **One forward pass per question.** Read every layer visit you need in that
-  one pass, in ascending order: a trace follows the order the model runs in, and
-  `tracer.iter` picks which run of a looped layer is read.
-- **Many questions per request.** Wrap a batch of traces in one
-  `model.session(remote=True)`, so that they share one request and one wait in
-  NDIF's queue. The starter sends up to 100 questions per request, a whole
-  dataset.
-- **A failed request ends the run.** The starter does not retry, so an error in
-  any request fails that dataset and the submission. Keep a request small enough
-  to finish reliably, and retry it yourself if you want to survive a passing
-  NDIF error.
-- **Reduce on NDIF.** In the entry, send back token ids. Do not save logits or
-  hidden states there: a save is a download.
-- **Fetch weights once per request,** at the top of the session and before the
-  first trace.
-- **Register helper modules.** A function called inside a trace runs on NDIF, so
-  its module is shipped with `nnsight.register`, as `lenses.py` is.
-- **Do not generate text.** A lens needs a forward pass, not a completion.
-
-The starter reads a scored dataset, 90 or 100 questions, in about 100 seconds.
-An entry that takes many times longer is doing more round trips or downloads
-than it needs.
+- **Keep a call light.** The lens is called once per question and layer visit:
+  up to 1,000 calls in a request of 100 questions.
+- **Fetch weights once per request.** A variable of the lens's module lasts for
+  one NDIF request. Fetch into it the first time the lens runs, and reuse it
+  after that.
+- **Move weights to the state's device.** `lenses.fetch` returns tensors on the
+  CPU, and the model is spread over several GPUs: use `h.device` and `h.dtype`,
+  for each layer visit.
+- **Return token ids,** not logits or hidden states.
+- **Do not generate text.** A lens reads a state. It needs no completion.
 
 ## Training a lens
 
