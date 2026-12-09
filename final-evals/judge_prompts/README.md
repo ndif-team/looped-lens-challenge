@@ -1,6 +1,8 @@
 # Judge prompts
 
-The blind multiple-choice judge, the same for every question. One call per question.
+The blind multiple-choice judge, the same for every question that has options. One call per
+question. A question that brings its own two messages (`judge_system`, `judge_user`) is judged
+with those and not with these files.
 The judge sees a task-type line, the readout and five lettered options; it
 never sees the question or which option is correct. It only maps tokens to
 options; code does the scoring (each layer votes for its best-ranked named

@@ -108,7 +108,7 @@ def test_runner_task_hands_its_outputs_to_the_evaluator_task(bucket, standin_sub
     assert results["ok"], results
     assert [row["name"] for row in results["breakdown"]] == FAMILIES
     assert results["breakdown"][2]["metrics"] == {"pass_rate": 0.5}  # the stand-in gets one of linking's two
-    assert results["message"].startswith("Passed 1 of 6 questions.") and results["message"].endswith("Layers read: 12, 47.")
+    assert results["message"] == "Scored by exact matching, without the leaderboard's judge model. Layers read: 12, 47."
 
 
 def test_a_failed_run_reports_no_log_and_scores_as_unusable(bucket, tmp_path, made_up_competition, standin):

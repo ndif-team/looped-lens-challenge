@@ -23,15 +23,16 @@ from . import config, data, prompts, scoring
 from .judge import make_judge
 
 
-# Never shown to a participant's code: the target, and what the judge is told about the question.
-HIDDEN = {"family", "intermediate", "answer", "options", "task_type", "rules", "groups"}
+# All a participant's code is shown of a question. The rest is its target, what the judge is told
+# about it, or notes on how it was made.
+PUBLIC = ("id", "prompt", "model_input", "read_position", "read_token", "images")
 
 
 def public_questions(families=None):
     """What a participant is given: every question without its target and what the judge is told.
     Each has "id", "prompt", "model_input" (the exact string to run) and "read_position" /
     "read_token" (the token of model_input at which to read)."""
-    return [{k: v for k, v in q.items() if k not in HIDDEN} for q in data.load_questions(families).values()]
+    return [{k: q[k] for k in PUBLIC if k in q} for q in data.load_questions(families).values()]
 
 
 def collect(lens_fn, families=None):
@@ -72,10 +73,11 @@ async def _run(submissions, name, model, families, judge, questions=None, out_di
     async def ask(sub):
         q = questions[sub["id"]]
         system, user = prompts.build(q, sub["readouts"])
-        key = hashlib.sha1(f"{config.PROMPT_VERSION}|{judge.model}|{system}|{user}".encode()).hexdigest()[:16]
+        images = prompts.images(q)
+        key = hashlib.sha1(f"{config.PROMPT_VERSION}|{judge.model}|{system}|{user}{''.join(images)}".encode()).hexdigest()[:16]
         if key in cache:
             return sub["id"], cache[key], 0.0
-        reply = await judge.map(system, user)
+        reply = await (judge.map(system, user, images) if images else judge.map(system, user))
         call = {"key": key, "id": sub["id"], "model": judge.model, "user": user, **reply}
         with open(calls_path, "a") as fh:
             fh.write(json.dumps(call, ensure_ascii=False) + "\n")

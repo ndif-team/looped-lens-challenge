@@ -40,13 +40,13 @@ def test_local_run_reads_and_scores_the_practice_questions(local, standin_submis
     assert "── linking  (3/3)" in said
     assert "linking: read 2 of 2 questions" in said  # the run's own output, live
     assert "pass_rate" in said and "overall" in said and "0.1667" in said  # one of linking's two, and no other
-    assert "Passed 1 of 6 questions. Scored by exact matching, without the leaderboard's judge model. Layers read: 12, 47." in said
+    assert "Scored by exact matching, without the leaderboard's judge model. Layers read: 12, 47." in said and "Passed" not in said
 
 
 def test_local_run_on_one_family(local, standin_submission):
     code, said = local("--dataset", "linking", "--submission", str(standin_submission))
     assert code == 0, said
-    assert "── linking  (1/1)" in said and "Passed 1 of 2 questions." in said
+    assert "── linking  (1/1)" in said and "0.5000" in said and "Layers read: 12, 47." in said
 
 
 def test_local_run_shows_the_real_error(local, tmp_path, standin):

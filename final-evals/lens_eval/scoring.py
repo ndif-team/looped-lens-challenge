@@ -5,6 +5,13 @@
    A line that names nothing, or whose best token names two options, casts no vote.
 3. Plurality: the question passes if the correct option has strictly more votes than every
    other option. A tie fails.
+
+A question that brings the judge's messages itself (data.py) has no options. The judge labels
+each of its lines, and its score is the share of them labelled C or A once the citations are
+verified.
+
+A family's score is the mean of its questions' scores, 1 for a pass and 0 for a fail. Questions
+of one sample (`groups.sample`) count once, as the lowest of their scores.
 """
 import re
 from collections import Counter, defaultdict
@@ -53,7 +60,23 @@ def plurality(votes, gold):
     return count[gold] > max((n for o, n in count.items() if o != gold), default=0)
 
 
+def score_lines(readouts, parsed):
+    """For a question judged line by line: the share of its lines the judge labelled C or A.
+    Such a label counts only if it cites tokens and every one of them is on that line."""
+    said = {str(e.get("line", "")).strip("[] "): e for e in parsed.get("lines") or [] if isinstance(e, dict)}
+    labels = {}
+    for label, readout in zip(LINE_LABELS, readouts):
+        entry, tokens = said.get(label, {}), {_norm(t) for t in readout["tokens"]}
+        cited = [_norm(t) for t in entry["tokens"]] if isinstance(entry.get("tokens"), list) else []
+        kept = entry.get("judgement") in ("C", "A") and cited and all(t and t in tokens for t in cited)
+        labels[str(readout["layer"])] = entry["judgement"] if kept else "N"
+    share = round(sum(label != "N" for label in labels.values()) / len(labels), 4)
+    return {"pass": share == 1, "share": share, "line_labels": labels}
+
+
 def score_question(q, readouts, parsed):
+    if "judge_images" in q:
+        return score_lines(readouts, parsed)
     gold = q["options"].index(q["intermediate"])
     named, dropped = verified_mapping(parsed, readouts, len(q["options"]))
     votes = layer_votes(named)
@@ -75,10 +98,16 @@ def wilson(k, n, z=1.96):
     return [round(c - h, 3), round(c + h, 3)]
 
 
-def _tally(rows):
-    scored = [r for r in rows if r["status"] != "judge_failed"]   # a judge failure is not the lens's fault
-    passed = sum(bool(r["pass"]) for r in scored)
-    out = {"score": round(passed / len(scored), 4) if scored else None, "passed": passed, "n": len(scored)}
+def _tally(rows, questions):
+    """Questions of one sample are one unit, scored as the lowest of them. `n` counts the units
+    and `passed` those with a full score."""
+    units = defaultdict(list)
+    for r in rows:
+        if r["status"] != "judge_failed":                         # a judge failure is not the lens's fault
+            sample = groups_of(questions[r["id"]]).get("sample")
+            units[r["id"] if sample is None else ("sample", sample)].append(r.get("share", float(bool(r["pass"]))))
+    scores = [min(unit) for unit in units.values()]
+    out = {"score": round(sum(scores) / len(scores), 4) if scores else None, "passed": sum(s == 1 for s in scores), "n": len(scores)}
     for status in ("missing", "invalid", "judge_failed"):
         k = sum(r["status"] == status for r in rows)
         if k:
@@ -93,14 +122,16 @@ def score_card(results, questions, run_info):
         fams[r["family"]].append(r)
     card = {"run": run_info, "overall": {}, "families": {}}
     for fam, rows in fams.items():
-        entry = _tally(rows)
-        entry["ci95"] = wilson(entry["passed"], entry["n"])
+        entry = _tally(rows, questions)
+        # The interval is for passes and fails. A family scored by shares of lines has none.
+        entry["ci95"] = None if any("share" in r for r in rows) else wilson(entry["passed"], entry["n"])
         by = defaultdict(lambda: defaultdict(list))
         for r in rows:
             for name, group in groups_of(questions[r["id"]]).items():
-                by[name][group].append(r)
+                if name != "sample":                              # the unit that is scored, not a breakdown
+                    by[name][group].append(r)
         if by:
-            entry["by"] = {name: {g: _tally(rs) for g, rs in sorted(gs.items())} for name, gs in by.items()}
+            entry["by"] = {name: {g: _tally(rs, questions) for g, rs in sorted(gs.items())} for name, gs in by.items()}
         card["families"][fam] = entry
     scores = [f["score"] for f in card["families"].values() if f["score"] is not None]
     card["overall"] = {"score": round(sum(scores) / len(scores), 4) if scores else None,   # mean of family scores
