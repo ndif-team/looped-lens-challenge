@@ -137,6 +137,9 @@
   /* One tab for each phase, once there has been a second: each phase has a board of its own. */
   .tabs { display: flex; justify-content: center; gap: 2.25rem; margin-top: 30px; }
   .tabs[hidden] { display: none; }
+  /* A phase that has not begun says so, large, where its board will be. */
+  .soon { margin-top: 44px; padding-bottom: var(--section-gap); font: 400 clamp(1.75rem, 3.6vw, 2.5rem)/1.2 var(--serif); color: var(--fg); text-wrap: balance; }
+  .filters[hidden], .board-wrap[hidden] { display: none; }
   .tabs button { padding: 0 1px 7px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font: 500 1.0625rem/1.2 var(--sans); letter-spacing: -.01em; color: var(--fg3); transition: color .18s, border-color .18s; }
   .tabs button:hover { color: var(--fg); }
   .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); }
@@ -382,11 +385,12 @@
       <p class="countdown-closed" id="countdown-closed" hidden><a href="https://ndif.us/looped-lens-challenge/#phase-1">Phase 1</a> is now closed</p>
     </div>
     <p class="note" id="meta" aria-live="polite"></p>
+    <p class="soon" id="soon" hidden></p>
   </div>
 
   <div class="filters" id="filters" role="group" aria-label="Choose which submissions the table shows"></div>
 
-  <div class="board-wrap">
+  <div class="board-wrap" id="board-wrap">
     <nav class="pages top" id="pages-top" aria-label="Step through the board" hidden></nav>
     <table class="board arriving" id="board" aria-label="Ranked submissions"></table>
     <nav class="pages" id="pages" aria-label="Pages of the board" hidden></nav>
@@ -394,7 +398,7 @@
     <p class="note about" id="about"></p>
   </div>
 
-  <section class="section" aria-labelledby="yours-title">
+  <section class="section" id="yours" aria-labelledby="yours-title">
     <h2 id="yours-title">Your submissions</h2>
     <p class="lead">Enter your NDIF API key to see your team's submissions.</p>
     <form class="key-form" id="me-form">
@@ -424,8 +428,8 @@
 
 let config = { columns: [], titles: {}, rank_by: [], lower_is_better: [], fields: [], links: {} };
 let rows = [];
-let phase = 1, phases = 1;  // the phase whose board is shown, and how many phases there have been
-const view = { phase: null, all: false, filters: {}, sort: null, page: 0, open: new Set() };  // phase: null is the current one
+let phase = 1, phases = 1, begun = 1;  // the phase whose board is shown, how many phases have a tab, and how many of them have begun
+const view = { phase: null, all: false, filters: {}, sort: null, page: 0, open: new Set() };  // phase: null is the current one, until the reader picks a tab
 const PAGE_ROWS = 20;  // rows of the board shown at a time
 
 function el(tag, attributes = {}, ...children) {
@@ -486,18 +490,26 @@ function breakdown(rowsOfBreakdown) {
 function renderTabs() {
   const tabs = document.getElementById("phases");
   tabs.toggleAttribute("hidden", phases < 2);
-  // The tab is marked at once: a long board takes a moment to arrive.
-  const open = (number) => async () => { Object.assign(view, { phase: number === phases ? null : number, sort: null, page: 0 }); view.open.clear(); phase = number; renderTabs(); await loadBoard(); if (phase === number) celebrate(); };
-  tabs.replaceChildren(...Array.from({ length: phases }, (_, i) => el("button", { type: "button", role: "tab", "aria-selected": String(i + 1 === phase), title: ongoing(i + 1) ? "Taking submissions" : "Closed", onclick: open(i + 1) },
+  // The tab is marked at once: a long board takes a moment to arrive. A phase that has not begun
+  // has no board to wait for, so its tab is drawn whole.
+  const open = (number) => async () => {
+    Object.assign(view, { phase: number, sort: null, page: 0 }); view.open.clear(); phase = number;
+    if (upcoming(number)) { rows = []; render(); } else { renderTabs(); document.getElementById("soon").setAttribute("hidden", ""); }
+    await loadBoard();
+    if (phase === number) celebrate();
+  };
+  tabs.replaceChildren(...Array.from({ length: phases }, (_, i) => el("button", { type: "button", role: "tab", "aria-selected": String(i + 1 === phase), title: ongoing(i + 1) ? "Taking submissions" : upcoming(i + 1) ? "Opens soon" : "Closed", onclick: open(i + 1) },
     ongoing(i + 1) ? el("span", { class: "live", "aria-hidden": "true" }) : null, `Phase ${i + 1}`)));
 }
 
 // Whether a phase is the one taking submissions: the last to have begun, unless it has closed.
-const ongoing = (number) => number === phases && !closed();
+const ongoing = (number) => number === begun && !closed();
+// Whether a phase is set to begin and has not: it has a tab, which says only that it will open soon.
+const upcoming = (number) => number > begun;
 
 // What the competition says about a board (how its scores are worked out) is the line under the
-// title while there is one phase. With a tab for each phase it goes under the board, and the
-// line under the tabs only says whether the phase shown is ongoing: see renderMeta.
+// title while there is one phase. With a tab for each phase it goes under the board: the line
+// under the tabs is renderMeta's.
 function renderIntro() {
   document.getElementById("intro").textContent = phases < 2 ? config.intro : "";
   document.getElementById("about").textContent = phases < 2 ? "" : config.intro;
@@ -525,7 +537,7 @@ let ahead = 0;       // how far the server's clock is ahead of the reader's, in 
 let counting = false;  // whether the counter has been seen running
 
 // Whether Phase 1 has closed with no later phase begun since: no submission is accepted.
-function closed() { return closes != null && phases === 1 && Date.now() + ahead >= closes; }
+function closed() { return closes != null && begun === 1 && Date.now() + ahead >= closes; }
 
 // The counter above the board: what is left of Phase 1, or that it has closed. Only Phase 1 has
 // a closing time, so the counter goes once a later phase has begun.
@@ -552,8 +564,6 @@ function renderCountdown() {
 // more on the reader's own clock, since that is rarely theirs.
 function mountCountdown() {
   if (config.closes) {
-    closes = Date.parse(config.closes);
-    ahead = Date.parse(config.now) - Date.now();
     const anywhere = new Date(closes).toLocaleString("en-US", { timeZone: "Etc/GMT+12", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
     const local = new Date(closes).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
     document.getElementById("countdown-when").textContent = `${anywhere} AoE (${local})`;
@@ -562,13 +572,13 @@ function mountCountdown() {
   setInterval(renderCountdown, 1000);
 }
 
-// The line over the board: when it was read and, with a tab for each phase, whether the phase
-// shown is ongoing, and a link to what the challenge's page says of that phase. A closed phase's
-// board no longer changes, so it only says that it is closed.
+// The line over the board: when it was read. With a tab for each phase it also links to what
+// the challenge's page says of the phase shown, and a closed phase's board no longer changes, so
+// it says that it is closed and not when it was read. The dot on its tab says which phase is open.
 function renderMeta() {
   const updated = `Updated at ${new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.`;
   const details = el("a", { href: `https://ndif.us/looped-lens-challenge/#phase-${phase}` }, `Phase ${phase} details`);
-  document.getElementById("meta").replaceChildren(...(phases < 2 ? [updated] : [ongoing(phase) ? `Ongoing. ${updated} ` : "Closed. ", details]));
+  document.getElementById("meta").replaceChildren(...(phases < 2 ? [updated] : [ongoing(phase) ? `${updated} ` : "Closed. ", details]));
 }
 
 function renderBoard() {
@@ -641,6 +651,11 @@ function render() {
   renderTabs(); renderIntro(); renderFilters(); renderMeta(); renderBoard(); renderMe();
   // How to enter is for a phase that can be entered.
   document.getElementById("enter").toggleAttribute("hidden", !ongoing(phase));
+  // A phase that has not begun has no board and nothing to say but that it will open soon.
+  const soon = upcoming(phase);
+  document.getElementById("soon").textContent = soon ? `Phase ${phase} will open soon` : "";
+  for (const id of ["soon"]) document.getElementById(id).toggleAttribute("hidden", !soon);
+  for (const id of ["meta", "filters", "board-wrap", "yours"]) document.getElementById(id).toggleAttribute("hidden", soon);
 }
 
 function describe(submission) {
@@ -775,7 +790,7 @@ async function loadBoard() {
   const answer = await (await fetch("/api/leaderboard" + (asked ? `?phase=${asked}` : ""))).json();
   if (asked !== view.phase) return;  // the reader has opened another phase's tab since
   let board;
-  ({ rows, phase, phases, ...board } = answer);
+  ({ rows, phase, phases, begun, ...board } = answer);
   Object.assign(config, board);
   render();
 }
@@ -845,6 +860,8 @@ function confetti() {
 
 async function start() {
   config = await (await fetch("/api/config")).json();
+  // Known before the first board is drawn, which shows whether Phase 1 still takes submissions.
+  if (config.closes) { closes = Date.parse(config.closes); ahead = Date.parse(config.now) - Date.now(); }
   document.title = config.title;
   document.getElementById("title").textContent = config.title;
   if (config.accent) document.documentElement.style.setProperty("--accent", config.accent);

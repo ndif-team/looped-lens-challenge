@@ -423,8 +423,8 @@ def test_a_phase_is_ranked_and_set_out_in_its_own_way(competition, state, monkey
         body = client.get("/api/leaderboard" + query).json()
         return [(row["id"], row["rank"]) for row in body.pop("rows")], body
 
-    assert shown("?phase=1") == ([(ada, 1), (bob, None)], {"phase": 1, "phases": 2, "rank_by": ["final", "accuracy"], "lower_is_better": [], "columns": ["accuracy", "final"], "titles": {"accuracy": "Phase 1"}, "intro": "Phase 1 final results."})
-    assert shown("") == ([(bob_again, 1), (ada_again, 2)], {"phase": 2, "phases": 2, "rank_by": ["accuracy"], "lower_is_better": [], "columns": ["accuracy"], "titles": {"accuracy": "Score"}, "intro": "Phase 2 is open."})
+    assert shown("?phase=1") == ([(ada, 1), (bob, None)], {"phase": 1, "phases": 2, "begun": 2, "rank_by": ["final", "accuracy"], "lower_is_better": [], "columns": ["accuracy", "final"], "titles": {"accuracy": "Phase 1"}, "intro": "Phase 1 final results."})
+    assert shown("") == ([(bob_again, 1), (ada_again, 2)], {"phase": 2, "phases": 2, "begun": 2, "rank_by": ["accuracy"], "lower_is_better": [], "columns": ["accuracy"], "titles": {"accuracy": "Score"}, "intro": "Phase 2 is open."})
     # A prize that is not a place marks the team's best row, on the board of the phase it was won in.
     awards = lambda query: {row["id"]: row["award"] for row in client.get("/api/leaderboard" + query).json()["rows"]}
     assert awards("?phase=1") == {ada: None, bob: "Top of the public board"}
@@ -438,7 +438,11 @@ def test_a_closed_phase_takes_no_submissions_until_the_next_begins(competition, 
     closes = space_app.PHASE_1_CLOSES
     clock = {"now": closes - timedelta(seconds=1)}
     monkeypatch.setattr(space_app, "utcnow", lambda: clock["now"])
+    monkeypatch.setattr(space_app, "BOARD_CACHE_SECONDS", -1)  # every request works the board out again
     client = TestClient(space_app.create_app(competition, state, whoami=fake_whoami, closes=closes))
+    # What the page is told of the phases: the one shown, how many have a tab, how many have begun.
+    told = lambda query="": [client.get("/api/leaderboard" + query).json()[key] for key in ("phase", "phases", "begun")]
+    assert told() == [1, 1, 1] and client.get("/api/leaderboard?phase=2").status_code == 404
     assert client.get("/api/config").json()["closes"] == "2026-12-04T23:59:00-12:00"  # the page counts down to it
 
     in_time = submit(client)  # a second before the close
@@ -451,7 +455,13 @@ def test_a_closed_phase_takes_no_submissions_until_the_next_begins(competition, 
     made = state.submissions()
     assert [s.id for s in made] == [in_time.json()["id"]] and made[0].status in IN_FLIGHT  # the one made in time still runs
 
+    # Between the two, the next phase has a tab that says it will open soon: it is not the one
+    # shown first, and it has no board.
+    assert told() == [1, 2, 1] and told("?phase=2") == [2, 2, 1]
+    assert client.get("/api/leaderboard?phase=2").json()["rows"] == [] and client.get("/api/leaderboard?phase=3").status_code == 404
+
     state.start_phase()
+    assert told() == [2, 2, 2]  # the page opens on it from now on
     assert submit(client, key="key-bob", team="Bob's Team").status_code == 200  # the next phase is open
 
 

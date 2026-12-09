@@ -346,7 +346,8 @@ live competition. What is specific to this one:
   give a phase new datasets, deploy them while no submission is queued and
   start the phase straight after. Phase 1 closes at `PHASE_1_CLOSES` in
   `space/app.py`: from then until the next phase is started the leaderboard
-  refuses submissions, and its page says that the phase is closed. A
+  refuses submissions, and its page shows Phase 1 as closed beside a tab for
+  the next phase that says it will open soon. `new-phase` opens it. A
   submission made before the close still runs and is ranked.
 
 ## Tests

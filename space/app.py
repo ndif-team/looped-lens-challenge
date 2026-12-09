@@ -138,17 +138,23 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
 
     @app.get("/api/leaderboard")
     def leaderboard(phase: int | None = None) -> dict:
-        """One phase's board: the current phase, unless an earlier one is asked for."""
+        """One phase's board: the current phase, unless another is asked for.
+
+        ``begun`` is how many phases have begun and ``phases`` how many the page shows.
+        They differ from Phase 1's close until the next phase is started: that phase is
+        counted, so that the page can say it will open soon, and its board is empty."""
         if time.monotonic() - board_cache["at"] > BOARD_CACHE_SECONDS:
             made = board.by_phase(state.submissions(), state.phase_starts())
             board_cache.update(at=time.monotonic(), phases=[board.leaderboard(submissions, competition, number) for number, submissions in enumerate(made, start=1)])
         boards = board_cache["phases"]
-        phase = len(boards) if phase is None else phase
-        if not 1 <= phase <= len(boards):
+        begun = len(boards)
+        shown = begun + (closes is not None and begun == 1 and utcnow() >= closes)  # as closed(), from the boards in hand
+        phase = begun if phase is None else phase
+        if not 1 <= phase <= shown:
             raise HTTPException(404, f"there is no phase {phase}")
         # A phase can be ranked and set out in its own way, so its board comes with how to show it.
         settings = competition.leaderboard.in_phase(phase).model_dump(include={"intro", "columns", "titles", "rank_by", "lower_is_better"})
-        return {"phase": phase, "phases": len(boards), "rows": boards[phase - 1], **settings}
+        return {"phase": phase, "phases": shown, "begun": begun, "rows": boards[phase - 1] if phase <= begun else [], **settings}
 
     # --------------------------------------------------------- participant --
 

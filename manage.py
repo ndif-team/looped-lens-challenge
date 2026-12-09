@@ -464,8 +464,10 @@ def remove_team(competition: comp.Competition, args) -> int:
 def new_phase(competition: comp.Competition, args) -> int:
     """Start the next phase. Submissions made from now on are ranked on a board
     of their own, which starts empty; the boards of earlier phases stay as they
-    are, and the page keeps a button for each. Nothing else changes: the
-    datasets, the limits and the teams are whatever is deployed."""
+    are, and the page has a tab for each. After Phase 1's close this is what
+    opens the next phase: until then its tab says that it will open soon, and
+    no submission is taken. Nothing else changes: the datasets, the limits and
+    the teams are whatever is deployed."""
     store, _ = deployed_state(competition)
     following = len(store.phase_starts()) + 2
     if input(f"The competition is in phase {following - 1}. Start phase {following} now, with an empty board? Type {following} to go on: ").strip() != str(following):
