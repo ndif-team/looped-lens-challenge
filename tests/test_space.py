@@ -590,6 +590,17 @@ def test_me_before_any_submission(client):
     assert me == {"team": None, "rate_limit": {"max": 3, "window_hours": 24.0, "used": 0, "remaining": 3, "retry_at": None}, "submissions": []}
 
 
+def test_large_answers_are_compressed_for_a_client_that_asks(client, state):
+    created = submit(client).json()
+    pipeline_wrote(state, created["id"], SCORED, report=report(), results=results(0.9) | {"message": "A long note. " * 200})
+    board = client.get("/api/leaderboard")  # the test client asks for gzip, as a browser does
+    assert board.headers["content-encoding"] == "gzip" and len(board.json()["rows"]) == 1
+    plain = client.get("/api/leaderboard", headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers and plain.json() == board.json()
+    assert client.get("/").headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in client.get("/api/config").headers  # too small to be worth it
+
+
 def test_config_is_what_the_page_needs(client):
     config = client.get("/api/config").json()
     assert config["columns"] == ["accuracy", "f1"] and config["fields"][0]["choices"] == ["white-box", "black-box"]

@@ -28,6 +28,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 
 import competition as comp
@@ -77,6 +78,9 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
             task.cancel()
 
     app = FastAPI(title=competition.title, lifespan=background)
+    # A board of a couple of thousand submissions is over a megabyte of JSON, and a twelfth of
+    # that compressed. A client that does not ask for gzip is answered as before.
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
 
     # ------------------------------------------------------------ identity --
 
