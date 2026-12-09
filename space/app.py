@@ -39,6 +39,7 @@ DISPATCH_SECONDS = 20  # how often to look for a free slot
 MIRROR_SECONDS = 300
 BOARD_CACHE_SECONDS = 15
 IDENTITY_CACHE_SECONDS = 300
+ENTRY_FILE = "submission.yaml"  # at the top level of an entry's package: runner/run.py looks for it there
 
 # Phase 1 closes on Friday, December 4 at 11:59 PM "anywhere on Earth", which is twelve hours
 # behind UTC. The challenge's page at ndif.us gives the same time in words, with the phase's terms.
@@ -190,6 +191,15 @@ def create_app(competition: comp.Competition, state: State, *, whoami=ndif.whoam
             raise HTTPException(413, f"the package is over the {competition.submission.max_size_mb} MB limit")
         if not zipfile.is_zipfile(io.BytesIO(data)):
             raise HTTPException(400, "the package is not a zip file")
+        # An entry is a lens function, named by submission.yaml. A package without that file
+        # cannot run: it is refused here, where that costs no attempt, and not after it has failed.
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                inside = archive.namelist()
+        except zipfile.BadZipFile:
+            raise HTTPException(400, "the package is not a zip file")
+        if ENTRY_FILE not in inside:
+            raise HTTPException(400, f"the package has no {ENTRY_FILE} at its top level, so it cannot be run. Update your copy of the starter with `git pull` and submit again with its `submit.py`")
 
         def accept() -> dict:
             name = state.team_of(email)

@@ -225,6 +225,9 @@ def test_a_category_that_is_no_longer_declared_is_not_shown(competition, client,
     [
         ({"method": "grey-box"}, 400, "`method` must be one of"),
         ({"data": b"not a zip"}, 400, "not a zip file"),
+        # A package with no entry file, or with it inside a folder, would fail when run.
+        ({"data": package({"main.py": "print('a method of the earlier format')\n"})}, 400, "has no submission.yaml"),
+        ({"data": package({"submission/submission.yaml": "lens: lenses.logit_lens\nlayers: [47]\n"})}, 400, "has no submission.yaml"),
     ],
 )
 def test_refused_submissions_store_nothing(client, state, kwargs, code, words):
