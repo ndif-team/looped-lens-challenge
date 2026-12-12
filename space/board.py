@@ -8,9 +8,10 @@ its name, and they never see the organizer-only parts of a result.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from datetime import datetime, timedelta
 
-from competition import Competition
+from competition import Competition, Leaderboard
 from space.state import FAILED, QUEUED, SCORED, Submission
 
 PIPELINE_ERROR = "the leaderboard could not process this submission; it does not count against your limit"
@@ -41,7 +42,11 @@ def public_results(results: dict, competition: Competition) -> dict:
     labels = _labels(competition)
     return {
         "metrics": results["metrics"],
-        "breakdown": [{"name": labels.get(row["name"], row["name"]), "metrics": row["metrics"]} for row in results["breakdown"]],
+        # A dataset's row can name a group ("Held-out datasets"); the page lists a group's datasets under its mean.
+        "breakdown": [
+            {"name": labels.get(row["name"], row["name"]), "metrics": row["metrics"], **({"group": row["group"]} if row.get("group") else {})}
+            for row in results["breakdown"]
+        ],
         "message": _relabel(results.get("message"), competition),
     }
 
@@ -50,6 +55,13 @@ def failure(submission: Submission, competition: Competition) -> str | None:
     """Why a failed submission failed, in words meant for its author."""
     if submission.status != FAILED:
         return None
+    why = _why(submission, competition)
+    if submission.excused:
+        return f"{why}\n\nThe organizers have excused this attempt, so it does not count against your limit: {submission.excused}"
+    return why
+
+
+def _why(submission: Submission, competition: Competition) -> str:
     if submission.results and not submission.results["ok"]:
         return _relabel(submission.results["message"], competition)
     if submission.report and not submission.report["ok"]:
@@ -62,8 +74,9 @@ def failure(submission: Submission, competition: Competition) -> str | None:
 
 
 def counts_against_limit(submission: Submission) -> bool:
-    """A submission uses up an attempt unless the pipeline itself broke."""
-    return not (submission.status == FAILED and submission.error)
+    """A submission uses up an attempt unless the pipeline itself broke or an
+    organizer excused its failure."""
+    return not (submission.status == FAILED and (submission.error or submission.excused))
 
 
 def describe(submission: Submission, competition: Competition, *, progress: dict | None = None, queued_ahead: int = 0) -> dict:
@@ -81,12 +94,15 @@ def describe(submission: Submission, competition: Competition, *, progress: dict
         "seconds": submission.report["seconds"] if submission.report else None,
         "results": public_results(submission.results, competition) if submission.status == SCORED else None,
         "error": failure(submission, competition),
+        "flagged": submission.flagged is not None,
+        "flag_note": submission.flagged or None,  # the organizers' note, which only the team is shown
     }
 
 
 def rate_limit(mine: list[Submission], team: str, competition: Competition, now: datetime) -> dict:
     """How much of its allowance a team has used. ``mine`` is every submission
-    the team has made, oldest first; the window is the last ``window_hours``."""
+    the team has made, the ones it withdrew included, oldest first; the window
+    is the last ``window_hours``."""
     limit = competition.submission.rate_limit
     cutoff = (now - timedelta(hours=limit.window_hours)).isoformat(timespec="seconds")
     used = [s for s in mine if s.submitted_at >= cutoff and counts_against_limit(s)]
@@ -101,31 +117,52 @@ def rate_limit(mine: list[Submission], team: str, competition: Competition, now:
     return status
 
 
-def _rank_key(metrics: dict, competition: Competition) -> tuple:
+def by_phase(submissions: list[Submission], starts: list[str]) -> list[list[Submission]]:
+    """Submissions grouped by the phase each was made in, phase 1 first.
+    ``starts`` is when each phase after the first began, oldest first: a
+    submission belongs to the last phase that had begun when it was made."""
+    phases: list[list[Submission]] = [[] for _ in range(len(starts) + 1)]
+    for submission in submissions:
+        phases[phase_of(submission, starts) - 1].append(submission)
+    return phases
+
+
+def phase_of(submission: Submission, starts: list[str]) -> int:
+    """The number of the phase a submission was made in. The first phase is 1."""
+    return bisect_right(starts, submission.submitted_at) + 1
+
+
+def _rank_key(metrics: dict, settings: Leaderboard) -> tuple:
     """Sorts better results first. A missing metric sorts after every value."""
     key = []
-    for name in competition.leaderboard.rank_by:
+    for name in settings.rank_by:
         value = metrics.get(name)
         if value is None:
             key.append((1, 0.0))
         else:
-            key.append((0, value if name in competition.leaderboard.lower_is_better else -value))
+            key.append((0, value if name in settings.lower_is_better else -value))
     return tuple(key)
 
 
-def leaderboard(submissions: list[Submission], competition: Competition) -> list[dict]:
-    """Every scored submission, best first. ``best`` marks each team's top row;
+def leaderboard(submissions: list[Submission], competition: Competition, phase: int | None = None) -> list[dict]:
+    """Every scored submission that its team has not withdrawn, best first.
+    ``best`` marks each team's top row;
     ``rank`` numbers the best rows of competing teams (baselines are shown in
-    place but not ranked)."""
-    scored = [s for s in submissions if s.status == SCORED]
-    scored.sort(key=lambda s: (_rank_key(s.results["metrics"], competition), s.submitted_at))
+    place but not ranked, and neither is a row with no value for the metric
+    the board is ranked on); ``award`` is what the team won beside its place,
+    for the teams the board's settings name. ``phase`` is the phase these submissions were made
+    in, for a competition that ranks its phases differently."""
+    settings = competition.leaderboard if phase is None else competition.leaderboard.in_phase(phase)
+    scored = [s for s in submissions if s.status == SCORED and not s.withdrawn]
+    scored.sort(key=lambda s: (_rank_key(s.results["metrics"], settings), s.submitted_at))
 
     rows, seen, rank = [], set(), 0
     for submission in scored:
         best = submission.team not in seen
         seen.add(submission.team)
         baseline = submission.team in competition.leaderboard.baselines
-        if best and not baseline:
+        placed = best and not baseline and submission.results["metrics"].get(settings.rank_by[0]) is not None
+        if placed:
             rank += 1
         rows.append(
             {
@@ -136,7 +173,9 @@ def leaderboard(submissions: list[Submission], competition: Competition) -> list
                 "seconds": submission.report["seconds"] if submission.report else None,
                 "baseline": baseline,
                 "best": best,
-                "rank": rank if best and not baseline else None,
+                "award": settings.awards.get(submission.team) if best else None,
+                "flagged": submission.flagged is not None,
+                "rank": rank if placed else None,
                 **public_results(submission.results, competition),
             }
         )

@@ -15,24 +15,34 @@ def test_the_repository_holds_the_participants_config():
     assert competition.datasets.dev[0].env == {"MODEL_ID": "thinkingmachines/Inkling-2-Mini"}
     # The scored datasets are named only in the organizers' configuration, which is not committed.
     assert competition.datasets.eval == []
-    assert competition.leaderboard.columns == ["pass_rate"]
+    assert competition.leaderboard.columns == ["pass_rate", "held_out", "final"]  # the last two came with the phase 1 final
     assert competition.space.url == "https://ndif-looped-lens-challenge.hf.space"
+
+
+def test_a_phases_board_takes_the_leaderboards_settings_where_it_sets_none():
+    board = comp.Leaderboard(rank_by=["score"], titles={"score": "Score"}, intro="Now.", phases=[comp.PhaseBoard(rank_by=["final", "score"], columns=["score", "final"], intro="Then.")])
+    first, second = board.in_phase(1), board.in_phase(2)
+    assert (first.rank_by, first.columns, first.titles, first.intro) == (["final", "score"], ["score", "final"], {"score": "Score"}, "Then.")
+    assert (second.rank_by, second.columns, second.intro) == (["score"], ["score"], "Now.")  # a phase the list does not reach
 
 
 @pytest.mark.skipif(not comp.PROD_FILE.is_file(), reason="the organizers' configuration is not in the repository")
 def test_the_organizers_config():
     competition, public = comp.load(comp.PROD_FILE), comp.load()
-    assert [d.name for d in competition.datasets.eval] == ["dataset_a", "dataset_b", "dataset_c"]
-    assert [d.label for d in competition.datasets.eval] == ["Dataset A", "Dataset B", "Dataset C"]  # what the leaderboard shows
+    assert [d.name for d in competition.datasets.eval] == ["dataset_a", "dataset_b", "dataset_c", "dataset_d", "dataset_e"]
+    assert [d.label for d in competition.datasets.eval] == ["Dataset A", "Dataset B", "Dataset C", "Dataset D", "Dataset E"]  # what the leaderboard shows
     assert {d.inputs.repo for d in competition.datasets.eval} == {d.private.repo for d in competition.datasets.eval} == {"NDIF/looped-lens-challenge-eval"}
     assert competition.runner.reveal_errors is False  # the scored questions are private
     assert competition.evaluator.secrets == ["OPENAI_API_KEY"]
     assert competition.ndif.required_tags == ["looped-lens-challenge"]  # only registered accounts may submit
-    assert (competition.submission.rate_limit.max, competition.submission.rate_limit.window_hours) == (1, 2)  # one every two hours
+    assert (competition.submission.rate_limit.max, competition.submission.rate_limit.window_hours) == (1, 6)  # one every six hours
     assert competition.submission.max_concurrent == 6
     # What the participants' file repeats has to say the same thing.
-    for part in (lambda c: c.title, lambda c: c.ndif.host, lambda c: c.datasets.dev, lambda c: c.space.url, lambda c: c.leaderboard.columns):
+    for part in (lambda c: c.title, lambda c: c.ndif.host, lambda c: c.datasets.dev, lambda c: c.space.url):
         assert part(competition) == part(public)
+    # submit.py sets a result's columns out in the participants' order, whichever phase it is from.
+    boards = [competition.leaderboard.in_phase(number) for number in range(1, len(competition.leaderboard.phases) + 2)]
+    assert all(set(board.columns) <= set(public.leaderboard.columns) for board in boards)
     for limit in ("timeout_per_dataset", "timeout_total", "max_output_mb"):
         assert getattr(competition.runner, limit) == getattr(public.runner, limit)
     assert competition.submission.max_size_mb == public.submission.max_size_mb

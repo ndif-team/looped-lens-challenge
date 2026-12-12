@@ -4,6 +4,8 @@ A judge is any object with
     async def map(system, user) -> {"parsed": dict | None, "raw": str, "attempts": int,
                                     "error": str | None, "cost": float}
 `parsed` is {"lines": [{"line": "<label>", "named": [{"option": "<letter>", "token": "..."}]}]}.
+For a question judged line by line, `map` is called with a third argument, its images as data
+URLs, and `parsed` is {"lines": [{"line": "<label>", "judgement": "C" | "A" | "N", "tokens": [...]}]}.
 Two are provided: LLMJudge (a model at OpenAI or on OpenRouter; the real judge) and StringMatchJudge (no model,
 exact matches only; free, for dry runs and tests).
 """
@@ -55,7 +57,9 @@ class LLMJudge:
         self.client = AsyncOpenAI(base_url=base, api_key=api_key(model), timeout=300)
         self.sem = asyncio.Semaphore(concurrency)
 
-    def _request(self, system, user):
+    def _request(self, system, user, images=()):
+        if images:                                          # the images first, then the text
+            user = [*({"type": "image_url", "image_url": {"url": url}} for url in images), {"type": "text", "text": user}]
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         reasons = "luna" in self.model or "mimo" in self.model      # reasoning models: keep it short
         if at_openai(self.model):                           # OpenAI's own names for the same settings
@@ -71,12 +75,12 @@ class LLMJudge:
             kw["temperature"] = 0
         return kw
 
-    async def map(self, system, user):
+    async def map(self, system, user, images=()):
         cost, raw, error = 0.0, "", None
         for attempt in range(1, config.MAX_ATTEMPTS + 1):
             try:
                 async with self.sem:
-                    r = await self.client.chat.completions.create(**self._request(system, user))
+                    r = await self.client.chat.completions.create(**self._request(system, user, images))
             except Exception as e:                          # network, rate limit, refusal
                 error = f"{type(e).__name__}: {str(e)[:300]}"
                 if getattr(e, "status_code", None) in (400, 401, 403, 404):
@@ -97,7 +101,9 @@ class StringMatchJudge:
     """No model: a token names an option only if it equals it (ignoring case and spaces)."""
     model = "string-match"
 
-    async def map(self, system, user):
+    async def map(self, system, user, images=()):
+        if images:                                          # it cannot see an image: it accepts no line
+            return {"parsed": {"lines": []}, "raw": '{"lines": []}', "attempts": 1, "error": None, "cost": 0.0}
         readout = user.split("\nOPTIONS:")[0].split("best first):\n", 1)[1].strip().splitlines()
         options = {m.group(2).strip().lower(): m.group(1)
                    for m in re.finditer(rf"^([{OPTION_LETTERS}])\. (.*)$", user, re.M)}

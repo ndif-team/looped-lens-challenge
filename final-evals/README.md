@@ -26,6 +26,17 @@ score card. It does not run the model or participants' code.
 4. The question passes if the correct option has strictly more votes than any
    other option. A tie fails.
 
+A family's score is the mean of its questions' scores, 1 for a pass and 0 for a
+fail. Two things a question can say change how it counts:
+
+- **A sample.** Questions that name the same `sample` in their `groups` count
+  once: the sample passes only if every one of them does.
+- **Its own judge messages.** A question with `judge_system` and `judge_user`
+  has no options. The judge labels each line of its readout, and the question
+  scores the share of lines labelled C or A. Such a label counts only if it
+  cites tokens that are all on that line. The files named in `judge_images` are
+  shown to the judge with the readout, and to no one else.
+
 ## Running it
 
 ```python
@@ -72,7 +83,7 @@ for the judge: `task_type`, the line that describes the task in the judge's
 user message, and `rules`, the rules for that kind of option in its system
 prompt. `family` names the group a question is scored in, and an optional
 `groups` adds breakdowns to the score card. This code names no family or kind
-of question itself.
+of question itself. `lens_eval/data.py` lists every field.
 
 ## What a run writes
 
@@ -81,7 +92,7 @@ of question itself.
 | File | Contents |
 |---|---|
 | `score_card.json` | Overall score (the mean of the three family scores), each family's score with a 95% interval, and breakdowns. The only file safe to show a participant. |
-| `results.jsonl` | One row per question: status, pass, votes per option, each layer's vote. Names the correct option. |
+| `results.jsonl` | One row per question: status, pass, votes per option, each layer's vote, or each line's label and the share accepted. Names the correct option. |
 | `judge_calls.jsonl` | Every judge call: the message sent, the raw reply, the parsed mapping, cost. |
 | `submissions.jsonl` | The submissions as received. |
 
@@ -98,7 +109,7 @@ of question itself.
 | `data.py` | Loads questions; validates a submission dict. |
 | `prompts.py` | Builds the judge's messages from `judge_prompts/` and from what each question says the judge is told. |
 | `judge.py` | `LLMJudge` (a model at OpenAI or on OpenRouter) and `StringMatchJudge`. Any object with the same `map` method can be passed as `evaluate(..., judge=...)`. |
-| `scoring.py` | Citation checks, layer votes, the plurality rule and the score card. |
+| `scoring.py` | Citation checks, layer votes, the plurality rule, line labels, samples and the score card. |
 | `run.py` | `evaluate`, `collect`, `public_questions` and the command line. |
 
 If a file in `judge_prompts/` changes, bump `PROMPT_VERSION` in `config.py`

@@ -42,6 +42,7 @@
     --ink-purple: #b771cf;  /* the left end of NDIF's logo; first place */
     --ink-mid: #7890e6;     /* its middle; second place */
     --ink-blue: #38affd;    /* its right end; third place */
+    --ink-gold: #f2b93b;    /* the crown's; a prize that is not a place */
     --ink-black: #000;
     --accent: var(--ink-purple);  /* link underlines on hover; competition.yaml can change it */
 
@@ -104,6 +105,18 @@
   .note { font-size: .9375rem; color: var(--fg3); text-wrap: balance; }
   .masthead .note { margin-top: 10px; min-height: 1.6em; }
 
+  /* How long the phase stays open: four figures over their units, set like the scores. */
+  .countdown { margin-top: 34px; }
+  .countdown[hidden] { display: none; }
+  .countdown-label { font-weight: 500; color: var(--fg); }
+  .countdown-closed { font: 400 clamp(1.5rem, 3vw, 1.75rem)/1.3 var(--serif); color: var(--fg); }
+  .clock { display: flex; justify-content: center; gap: clamp(1.25rem, 5vw, 2.5rem); margin-top: 10px; }
+  .clock div { min-width: 3.5rem; }
+  .clock b { display: block; font: 400 clamp(2rem, 5vw, 2.75rem)/1.1 var(--serif); color: var(--fg); font-variant-numeric: lining-nums tabular-nums; }
+  .clock span { display: block; margin-top: 2px; font-size: .8125rem; color: var(--fg3); }
+  .masthead .countdown .note { margin-top: 14px; min-height: 0; }
+  .masthead .countdown + .note { margin-top: 26px; }
+
   /* ---------- buttons ---------- */
 
   .btn {
@@ -121,6 +134,19 @@
   .btn.dark:hover::before, .btn[aria-pressed="true"]:hover::before { opacity: .18; }
   .btn.small { min-height: 34px; padding: 0 15px; font-size: 14px; }
 
+  /* One tab for each phase, once there has been a second: each phase has a board of its own. */
+  .tabs { display: flex; justify-content: center; gap: 2.25rem; margin-top: 30px; }
+  .tabs[hidden] { display: none; }
+  /* A phase that has not begun says so, large, where its board will be. */
+  .soon { margin-top: 44px; padding-bottom: var(--section-gap); font: 400 clamp(1.75rem, 3.6vw, 2.5rem)/1.2 var(--serif); color: var(--fg); text-wrap: balance; }
+  .filters[hidden], .board-wrap[hidden] { display: none; }
+  .tabs button { padding: 0 1px 7px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font: 500 1.0625rem/1.2 var(--sans); letter-spacing: -.01em; color: var(--fg3); transition: color .18s, border-color .18s; }
+  .tabs button:hover { color: var(--fg); }
+  .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); }
+  /* The phase that is taking submissions carries a dot, with a ring that spreads from it and fades. */
+  .tabs .live { position: relative; display: inline-block; width: 7px; height: 7px; margin-right: .5rem; border-radius: 50%; background: var(--accent); vertical-align: .14em; }
+  .tabs .live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; }
+
   .filters { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin: 28px 0 0; padding-inline: var(--gutter); min-height: 34px; }
   .filters .gap { width: .75rem; }
 
@@ -129,7 +155,7 @@
   /* Rows are divided by faint lines, like the rules on the landing page. The first three
      places carry a disc of ink, in the order the inks run across NDIF's logo. */
   .board-wrap { max-width: calc(var(--board) + 2 * var(--gutter)); margin: 44px auto 0; padding-inline: var(--gutter); }
-  .board { width: 100%; border-collapse: collapse; }
+  .board { width: 100%; border-collapse: collapse; scroll-margin-top: calc(var(--header) + 1rem); }
   .board th { padding: 0 12px 10px; text-align: left; vertical-align: bottom; white-space: nowrap; font-weight: 400; font-size: .8125rem; line-height: 1.35; color: var(--fg3); }
   .board th.num, .board td.num { text-align: right; }
   .board th span { display: block; color: var(--fg3); }  /* what a column is for, under its name */
@@ -145,9 +171,19 @@
     display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
     font: 500 .875rem/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--fg3);
   }
+  /* A team with a prize that is not a place has a disc too, in the crown's gold, and what it won under its name. */
+  .awarded .disc { background: var(--ink-gold); color: #000; }
   .place-1 .disc { background: var(--ink-purple); color: #000; }
   .place-2 .disc { background: var(--ink-mid); color: #000; }
   .place-3 .disc { background: var(--ink-blue); color: #000; }
+  /* First place wears a small crown on its disc. */
+  .place-1 .disc { position: relative; }
+  .place-1 .disc::before {
+    content: ""; position: absolute; left: 50%; bottom: calc(100% - 4px); width: 18px; height: 13px; transform: translateX(-50%);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 13'%3E%3Cpath d='M1.5 12V3.6l4.2 3.9L9 1.2l3.3 6.3 4.2-3.9V12z' fill='%23f2b93b' stroke='%23b98312' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  /* Confetti over the page, once, when the board first shows. */
+  .confetti { position: fixed; inset: 0; z-index: 40; width: 100%; height: 100%; pointer-events: none; }
   .board td.name { font-size: 1.0625rem; font-weight: 500; line-height: 1.35; color: var(--fg); }
   .board td.name small { display: block; margin-top: 1px; font-size: .8125rem; font-weight: 400; color: var(--fg3); }
   .board td.when, .board td.time, .board td.other { font-size: .9375rem; color: var(--fg3); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -164,9 +200,23 @@
   .panel td { padding: 5px 0; font-size: .9375rem; color: var(--fg); font-variant-numeric: tabular-nums; }
   .panel th.num, .panel td.num { text-align: right; padding-left: 24px; }
   .panel p { margin-top: 10px; font-size: .8125rem; color: var(--fg3); }
+  .panel tr.group td { padding-top: 14px; font-weight: 500; border-bottom: 1px solid var(--rule); }
+  .panel tr.group:first-child td { padding-top: 2px; }
+  .panel tr.member td:first-child { padding-left: 14px; }
 
   .board td.empty { padding: 56px 12px; text-align: center; color: var(--fg3); }
+  .pages { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; margin-top: 1.75rem; }
+  .pages[hidden] { display: none; }
+  .pages .btn { min-width: 34px; padding: 0 12px; }
+  .pages .btn:disabled { opacity: .35; pointer-events: none; }
+  .pages span { color: var(--fg3); }
+  /* The same steps above the board, at its right, with the rows now shown. */
+  .pages.top { justify-content: flex-end; gap: .375rem; margin: -6px 0 14px; }
+  .pages.top span { margin-right: .375rem; font-size: .875rem; font-variant-numeric: tabular-nums; }
+  .pages.top .btn { width: 34px; padding: 0 0 3px; font-size: 1.5rem; }
   .board-wrap > .note { margin-top: 1.25rem; text-align: center; }
+  .board-wrap > .about { max-width: var(--measure); margin: .5rem auto 0; }
+  .board-wrap > .about:empty { display: none; }
 
   /* ---------- sections under the board ---------- */
 
@@ -195,6 +245,10 @@
   .mine td.status { color: var(--fg); font-weight: 500; }
   .mine td.when, .mine td.detail { color: var(--fg3); }
   .mine td.score { color: var(--fg); }
+  .mine td.other { color: var(--fg3); padding-left: 12px; white-space: nowrap; }
+  .mine td.remove { width: 1%; padding: 10px 0 0 10px; }
+  .mine td.remove button { display: block; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg3); font-size: 1.125rem; line-height: 1; cursor: pointer; transition: background-color .18s, color .18s; }
+  .mine td.remove button:hover { background: var(--tint); color: var(--fg); }
   .mine tbody tr.reason { border-top: 0; }
   .mine tr.reason td { padding: 0 0 16px; }
 
@@ -204,6 +258,20 @@
   .state.running, .state.evaluating { background: var(--ink-mid); }
   .state.scored { background: var(--ink-blue); }
 
+  /* A submission the organizers are reviewing carries a warning sign. What it means shows over the
+     cell on hover, and on focus for a keyboard or a touch. */
+  .flag {
+    display: inline-block; width: 1.05em; height: 1.05em; margin-left: .45em; vertical-align: -.16em; cursor: help;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 4.5 2.8 20.2h18.4z' fill='%23d97706' stroke='%23d97706' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M11 9.2h2v5.6h-2zm0 7.2h2v2h-2z' fill='%23fff'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .board td.name, .mine td.status { position: relative; }
+  .flag::after {
+    content: attr(aria-label); position: absolute; left: 0; bottom: calc(100% - 8px); z-index: 5; width: max-content; max-width: 16rem;
+    padding: 6px 10px; border-radius: 8px; background: var(--fg); color: var(--bg);
+    font: 400 .8125rem/1.35 var(--sans); white-space: normal; opacity: 0; pointer-events: none; transition: opacity .15s;
+  }
+  .flag:hover::after, .flag:focus::after { opacity: 1; }
+  .flag-note { padding: .7rem 1rem; border-radius: 10px; background: var(--tint); font-size: .875rem; color: var(--fg); }
   .log { margin: 0; padding: .85rem 1rem; border-radius: 10px; background: var(--tint); max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 .8125rem/1.6 var(--mono); color: var(--fg); }
   .problem { margin-top: 1.5rem; color: var(--fg); }
 
@@ -227,7 +295,9 @@
   /* ---------- motion ---------- */
 
   /* The rows rise in once, when the board first arrives. */
+  @keyframes live { from { transform: scale(1); opacity: .5; } to { transform: scale(3); opacity: 0; } }
   @media (prefers-reduced-motion: no-preference) {
+    .tabs .live::after { animation: live 2.2s ease-out infinite; }
     @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
     @keyframes give { from { opacity: 0; transform: scale(.55); } }
     .hole { animation: give .16s cubic-bezier(.2, 1.5, .4, 1) both; }
@@ -263,7 +333,13 @@
     .mine td { padding: 0; }
     .mine td.status { grid-column: 1; grid-row: 1; }
     .mine td.score { grid-column: 2; grid-row: 1; }
-    .mine td.when, .mine td.detail { grid-column: 1 / -1; }
+    /* The other scores go under the row, each with its column's name; one the submission does not have is left out. */
+    .mine td.other { grid-column: 1 / -1; padding: 0; text-align: left; font-size: .8125rem; }
+    .mine td.other::before { content: attr(data-label) " "; }
+    .mine td.other.none { display: none; }
+    .mine td.when { grid-column: 1; grid-row: 2; }
+    .mine td.remove { grid-column: 2; grid-row: 2; justify-self: end; width: auto; padding: 0; margin: -1px -7px -1px 0; }
+    .mine td.detail { grid-column: 1 / -1; }
     .mine td.detail:empty { display: none; }
     .mine tbody tr.reason { display: block; padding: 0 0 14px; }
     .howto pre { padding: .75rem .85rem; }
@@ -292,20 +368,39 @@
     </div>
     <p class="page-name">Leaderboard</p>
     <h1 id="title">&nbsp;</h1>
+    <nav class="tabs" id="phases" role="tablist" aria-label="Phases of the competition" hidden></nav>
     <p class="intro" id="intro"></p>
+    <!-- How long Phase 1 stays open. The script keeps it running. Once the phase has closed, one line says so in its place. -->
+    <div class="countdown" id="countdown" role="timer" hidden>
+      <div id="countdown-open">
+        <p class="countdown-label">Phase 1 closes in</p>
+        <div class="clock">
+          <div><b id="clock-days">0</b><span>days</span></div>
+          <div><b id="clock-hours">00</b><span>hours</span></div>
+          <div><b id="clock-minutes">00</b><span>minutes</span></div>
+          <div><b id="clock-seconds">00</b><span>seconds</span></div>
+        </div>
+        <p class="note"><span id="countdown-when"></span>. <a href="https://ndif.us/looped-lens-challenge/#phase-1">Phase 1 details</a></p>
+      </div>
+      <p class="countdown-closed" id="countdown-closed" hidden><a href="https://ndif.us/looped-lens-challenge/#phase-1">Phase 1</a> is now closed</p>
+    </div>
     <p class="note" id="meta" aria-live="polite"></p>
+    <p class="soon" id="soon" hidden></p>
   </div>
 
   <div class="filters" id="filters" role="group" aria-label="Choose which submissions the table shows"></div>
 
-  <div class="board-wrap">
+  <div class="board-wrap" id="board-wrap">
+    <nav class="pages top" id="pages-top" aria-label="Step through the board" hidden></nav>
     <table class="board arriving" id="board" aria-label="Ranked submissions"></table>
+    <nav class="pages" id="pages" aria-label="Pages of the board" hidden></nav>
     <p class="note">Select a row to see its score on each dataset.</p>
+    <p class="note about" id="about"></p>
   </div>
 
-  <section class="section" aria-labelledby="yours-title">
+  <section class="section" id="yours" aria-labelledby="yours-title">
     <h2 id="yours-title">Your submissions</h2>
-    <p class="lead">Enter your NDIF API key to see your team's submissions. The key is sent to this page's server to look up your team, and is not stored.</p>
+    <p class="lead">Enter your NDIF API key to see your team's submissions.</p>
     <form class="key-form" id="me-form">
       <input type="password" id="key" placeholder="Your NDIF API key" autocomplete="off" aria-label="Your NDIF API key">
       <button type="submit" class="btn dark">Show my submissions</button>
@@ -313,9 +408,8 @@
     <div id="me"></div>
   </section>
 
-  <section class="section" aria-labelledby="enter-title">
+  <section class="section" id="enter" aria-labelledby="enter-title">
     <h2 id="enter-title">How to enter</h2>
-    <p class="lead">Your method is whatever is in <code>submission/</code>. It runs once on each hidden dataset.</p>
     <ol class="howto" id="steps"></ol>
   </section>
 </main>
@@ -332,9 +426,11 @@
 // and /api/me. Text is always inserted as text, never as HTML: team names are
 // chosen by participants.
 
-let config = { columns: [], rank_by: [], lower_is_better: [], fields: [], links: {} };
+let config = { columns: [], titles: {}, rank_by: [], lower_is_better: [], fields: [], links: {} };
 let rows = [];
-const view = { all: false, filters: {}, sort: null, open: new Set() };
+let phase = 1, phases = 1, begun = 1;  // the phase whose board is shown, how many phases have a tab, and how many of them have begun
+const view = { phase: null, all: false, filters: {}, sort: null, page: 0, open: new Set() };  // phase: null is the current one, until the reader picks a tab
+const PAGE_ROWS = 20;  // rows of the board shown at a time
 
 function el(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -348,22 +444,75 @@ function el(tag, attributes = {}, ...children) {
 }
 
 const number = (value) => (value == null ? "—" : Number(value).toFixed(4));
-const duration = (s) => (s == null ? "—" : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`);
+// Rounded before it is split into parts: 299.9 seconds is "5m 0s", not "4m 60s".
+function duration(s) {
+  if (s == null) return "—";
+  s = Math.round(s);
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  const minutes = Math.round(s / 60);
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
 const asDate = (iso) => new Date(/Z|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z");
 const when = (iso) => asDate(iso).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 const primary = () => config.rank_by[0];
 const others = () => config.columns.filter((name) => name !== primary());
-// A metric as a column head: "pass_rate" reads "Pass rate".
-const title = (name) => { const words = String(name ?? "").replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
+// A metric as a column head: "pass_rate" reads "Pass rate", unless the competition gives it other words.
+const title = (name) => { const words = String(name ?? "").replace(/_/g, " "); return config.titles?.[name] ?? words.charAt(0).toUpperCase() + words.slice(1); };
+
+// The sign on a submission the organizers are reviewing.
+const FLAGGED = "Potentially invalid: flagged for review";
+const flag = () => el("span", { class: "flag", role: "img", tabindex: "0", "aria-label": FLAGGED });
 
 function breakdown(rowsOfBreakdown) {
   if (!rowsOfBreakdown.length) return el("div", { class: "panel" }, el("p", {}, "No breakdown was recorded."));
   const names = [...new Set(rowsOfBreakdown.flatMap((row) => Object.keys(row.metrics)))];
+  const line = (kind, label, metrics) => el("tr", { class: kind }, el("td", {}, label), names.map((name) => el("td", { class: "num" }, number(metrics[name]))));
+  const mean = (members, name) => {
+    const values = members.map((row) => row.metrics[name]).filter((value) => value != null);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  };
+  // Datasets that name a group are listed under it, after a line with the group's mean.
+  const groups = [...new Set(rowsOfBreakdown.map((row) => row.group).filter(Boolean))];
+  const body = groups.flatMap((group) => {
+    const members = rowsOfBreakdown.filter((row) => row.group === group);
+    return [line("group", group, Object.fromEntries(names.map((name) => [name, mean(members, name)]))), ...members.map((row) => line("member", row.name, row.metrics))];
+  });
+  body.push(...rowsOfBreakdown.filter((row) => !row.group).map((row) => line(null, row.name, row.metrics)));
   return el("div", { class: "panel" },
     el("table", {},
       el("thead", {}, el("tr", {}, el("th", {}, "Dataset"), names.map((name) => el("th", { class: "num" }, title(name))))),
-      el("tbody", {}, rowsOfBreakdown.map((row) =>
-        el("tr", {}, el("td", {}, row.name), names.map((name) => el("td", { class: "num" }, number(row.metrics[name]))))))));
+      el("tbody", {}, body)));
+}
+
+// Once a second phase has begun, each phase has a tab, so that an earlier board can still be read.
+// A phase's board has its own columns, so what was sorted and opened on another does not carry over.
+function renderTabs() {
+  const tabs = document.getElementById("phases");
+  tabs.toggleAttribute("hidden", phases < 2);
+  // The tab is marked at once: a long board takes a moment to arrive. A phase that has not begun
+  // has no board to wait for, so its tab is drawn whole.
+  const open = (number) => async () => {
+    Object.assign(view, { phase: number, sort: null, page: 0 }); view.open.clear(); phase = number;
+    if (upcoming(number)) { rows = []; render(); } else { renderTabs(); document.getElementById("soon").setAttribute("hidden", ""); }
+    await loadBoard();
+    if (phase === number) celebrate();
+  };
+  tabs.replaceChildren(...Array.from({ length: phases }, (_, i) => el("button", { type: "button", role: "tab", "aria-selected": String(i + 1 === phase), title: ongoing(i + 1) ? "Taking submissions" : upcoming(i + 1) ? "Opens soon" : "Closed", onclick: open(i + 1) },
+    ongoing(i + 1) ? el("span", { class: "live", "aria-hidden": "true" }) : null, `Phase ${i + 1}`)));
+}
+
+// Whether a phase is the one taking submissions: the last to have begun, unless it has closed.
+const ongoing = (number) => number === begun && !closed();
+// Whether a phase is set to begin and has not: it has a tab, which says only that it will open soon.
+const upcoming = (number) => number > begun;
+
+// What the competition says about a board (how its scores are worked out) is the line under the
+// title while there is one phase. With a tab for each phase it goes under the board: the line
+// under the tabs is renderMeta's.
+function renderIntro() {
+  document.getElementById("intro").textContent = phases < 2 ? config.intro : "";
+  document.getElementById("about").textContent = phases < 2 ? "" : config.intro;
 }
 
 function renderFilters() {
@@ -371,19 +520,65 @@ function renderFilters() {
   const pill = (label, pressed, onclick, hint) => el("button", { class: "btn small", type: "button", "aria-pressed": String(pressed), onclick, title: hint }, label);
   bar.replaceChildren();
   for (const field of config.fields) {
-    const pick = (choice) => () => { view.filters[field.name] = choice; render(); };
+    const pick = (choice) => () => { view.filters[field.name] = choice; view.page = 0; render(); };
     bar.append(pill("All", !view.filters[field.name], pick(null)));
     for (const choice of field.choices) bar.append(pill(choice, view.filters[field.name] === choice, pick(choice)));
     bar.append(el("span", { class: "gap" }));
   }
-  const show = (all) => () => { view.all = all; render(); };
+  const show = (all) => () => { view.all = all; view.page = 0; render(); };
   bar.append(pill("Best submissions", !view.all, show(false), "Show each team's best submission"));
   bar.append(pill("All submissions", view.all, show(true), "Show every scored submission, not just each team's best"));
 }
 
+// When Phase 1 closes, from the server, which refuses submissions from that moment. The counter
+// runs on the server's clock too, so that a reader's wrong clock does not open or close it early.
+let closes = null;   // in milliseconds; null if the phase never closes
+let ahead = 0;       // how far the server's clock is ahead of the reader's, in milliseconds
+let counting = false;  // whether the counter has been seen running
+
+// Whether Phase 1 has closed with no later phase begun since: no submission is accepted.
+function closed() { return closes != null && begun === 1 && Date.now() + ahead >= closes; }
+
+// The counter above the board: what is left of Phase 1, or that it has closed. Only Phase 1 has
+// a closing time, so the counter goes once a later phase has begun.
+function renderCountdown() {
+  const box = document.getElementById("countdown");
+  if (closes == null || phases > 1) return box.setAttribute("hidden", "");
+  const left = Math.ceil((closes - Date.now() - ahead) / 1000);  // seconds
+  const two = (value) => String(value).padStart(2, "0");
+  document.getElementById("countdown-open").toggleAttribute("hidden", left <= 0);
+  document.getElementById("countdown-closed").toggleAttribute("hidden", left > 0);
+  if (left > 0) {
+    document.getElementById("clock-days").textContent = Math.floor(left / 86400);
+    document.getElementById("clock-hours").textContent = two(Math.floor(left / 3600) % 24);
+    document.getElementById("clock-minutes").textContent = two(Math.floor(left / 60) % 60);
+    document.getElementById("clock-seconds").textContent = two(left % 60);
+  }
+  box.removeAttribute("hidden");
+  // At the moment it closes, the board and the reader's own submissions are read again.
+  if (left > 0) counting = true;
+  else if (counting) { counting = false; loadBoard(); loadMe(); }
+}
+
+// The closing time in words: "anywhere on Earth", which is twelve hours behind UTC, and once
+// more on the reader's own clock, since that is rarely theirs.
+function mountCountdown() {
+  if (config.closes) {
+    const anywhere = new Date(closes).toLocaleString("en-US", { timeZone: "Etc/GMT+12", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const local = new Date(closes).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+    document.getElementById("countdown-when").textContent = `${anywhere} AoE (${local})`;
+  }
+  renderCountdown();
+  setInterval(renderCountdown, 1000);
+}
+
+// The line over the board: when it was read. With a tab for each phase it also links to what
+// the challenge's page says of the phase shown, and a closed phase's board no longer changes, so
+// it says that it is closed and not when it was read. The dot on its tab says which phase is open.
 function renderMeta() {
-  const updated = new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  document.getElementById("meta").textContent = `Updated at ${updated}.`;
+  const updated = `Updated at ${new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.`;
+  const details = el("a", { href: `https://ndif.us/looped-lens-challenge/#phase-${phase}` }, `Phase ${phase} details`);
+  document.getElementById("meta").replaceChildren(...(phases < 2 ? [updated] : [ongoing(phase) ? `${updated} ` : "Closed. ", details]));
 }
 
 function renderBoard() {
@@ -394,8 +589,10 @@ function renderBoard() {
     const sign = config.lower_is_better.includes(view.sort) ? 1 : -1;
     shown = [...shown].sort((a, b) => sign * ((a.metrics[view.sort] ?? -sign * Infinity) - (b.metrics[view.sort] ?? -sign * Infinity)));
   }
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_ROWS));
+  view.page = Math.min(view.page, pages - 1);  // the board can shrink under the page being read
   const width = 5 + others().length;
-  const sortBy = (name) => () => { view.sort = view.sort === name || name === primary() ? null : name; render(); };
+  const sortBy = (name) => () => { view.sort = view.sort === name || name === primary() ? null : name; view.page = 0; render(); };
   const head = el("thead", {}, el("tr", {},
     el("th", {}, "Place"),
     el("th", {}, "Team"),
@@ -406,14 +603,14 @@ function renderBoard() {
       title(primary()), el("span", {}, "ranked on this"))));
 
   const body = el("tbody");
-  shown.forEach((row, i) => {
+  shown.slice(view.page * PAGE_ROWS, (view.page + 1) * PAGE_ROWS).forEach((row, i) => {
     const opened = view.open.has(row.id);
     const toggle = () => { opened ? view.open.delete(row.id) : view.open.add(row.id); render(); };
-    const kinds = ["entry", row.rank && row.rank <= 3 && `place-${row.rank}`, row.baseline && "baseline", !row.best && "earlier", opened && "opened"].filter(Boolean).join(" ");
+    const kinds = ["entry", row.rank && row.rank <= 3 && `place-${row.rank}`, row.award && "awarded", row.baseline && "baseline", !row.best && "earlier", opened && "opened"].filter(Boolean).join(" ");
     const tags = [row.baseline ? "Baseline" : row.best ? null : "Earlier submission", ...Object.values(row.fields)].filter(Boolean);
     body.append(el("tr", { class: kinds, style: `--i:${i}`, tabindex: "0", "aria-expanded": String(opened), onclick: toggle, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } } },
       el("td", { class: "rank" }, row.rank ? el("span", { class: "disc" }, row.rank) : null),
-      el("td", { class: "name" }, row.team, tags.length ? el("small", {}, tags.join(", ")) : null),
+      el("td", { class: "name" }, row.team, row.flagged ? flag() : null, row.award ? el("small", {}, row.award) : null, tags.length ? el("small", {}, tags.join(", ")) : null),
       el("td", { class: "when" }, when(row.submitted_at)),
       el("td", { class: "time num" }, duration(row.seconds)),
       others().map((name) => el("td", { class: "other num" }, number(row.metrics[name]))),
@@ -422,9 +619,44 @@ function renderBoard() {
   });
   if (!shown.length) body.append(el("tr", {}, el("td", { class: "empty", colspan: String(width) }, rows.length ? "No submissions match this filter." : "No submission has been scored yet. The steps below show how to enter.")));
   document.getElementById("board").replaceChildren(head, body);
+  renderPages(pages, shown.length);
 }
 
-function render() { renderFilters(); renderMeta(); renderBoard(); }
+// Under the board: the first page, the last, and the ones beside the page being read. Above it,
+// at its right: which rows are shown, and a step back or on.
+function renderPages(pages, count) {
+  const go = (page) => () => {
+    view.page = page;
+    render();
+    const board = document.getElementById("board");
+    if (board.getBoundingClientRect().top < 0) board.scrollIntoView();  // start the new page at its top
+  };
+  const button = (label, page, more = {}) => el("button", { class: "btn small", type: "button", onclick: go(page), ...more }, label);
+  const near = [...Array(pages).keys()].filter((page) => page === 0 || page === pages - 1 || Math.abs(page - view.page) <= 1);
+  document.getElementById("pages").replaceWith(el("nav", { class: "pages", id: "pages", "aria-label": "Pages of the board", hidden: pages < 2 },
+    button("Previous", view.page - 1, { disabled: view.page === 0 }),
+    near.flatMap((page, i) => [
+      page - near[i - 1] > 1 ? el("span", {}, "…") : null,
+      button(page + 1, page, page === view.page ? { class: "btn small dark", "aria-current": "page" } : {}),
+    ]),
+    button("Next", view.page + 1, { disabled: view.page === pages - 1 })));
+  const first = view.page * PAGE_ROWS;
+  document.getElementById("pages-top").replaceWith(el("nav", { class: "pages top", id: "pages-top", "aria-label": "Step through the board", hidden: pages < 2 },
+    el("span", {}, `${first + 1}–${Math.min(first + PAGE_ROWS, count)} of ${count}`),
+    button("‹", view.page - 1, { disabled: view.page === 0, title: "Previous page", "aria-label": "Previous page" }),
+    button("›", view.page + 1, { disabled: view.page === pages - 1, title: "Next page", "aria-label": "Next page" })));
+}
+
+function render() {
+  renderTabs(); renderIntro(); renderFilters(); renderMeta(); renderBoard(); renderMe();
+  // How to enter is for a phase that can be entered.
+  document.getElementById("enter").toggleAttribute("hidden", !ongoing(phase));
+  // A phase that has not begun has no board and nothing to say but that it will open soon.
+  const soon = upcoming(phase);
+  document.getElementById("soon").textContent = soon ? `Phase ${phase} will open soon` : "";
+  for (const id of ["soon"]) document.getElementById(id).toggleAttribute("hidden", !soon);
+  for (const id of ["meta", "filters", "board-wrap", "yours"]) document.getElementById(id).toggleAttribute("hidden", soon);
+}
 
 function describe(submission) {
   if (submission.status === "queued") return submission.queued_ahead ? `Queued, ${submission.queued_ahead} ahead` : "Queued, next up";
@@ -432,26 +664,46 @@ function describe(submission) {
   return submission.status[0].toUpperCase() + submission.status.slice(1);
 }
 
-function renderMe(me) {
-  const box = document.getElementById("me");
-  if (!me.team) return box.replaceChildren(el("p", { class: "allowance" }, "This NDIF account has not submitted yet. The steps below show how to enter."));
+let me = null;  // what the leaderboard last said of the reader's own team, every phase together
+
+// The reader's own submissions in the phase shown: the list follows the tabs. What is left of the
+// allowance is said only for the phase that is taking submissions.
+function renderMe() {
+  if (!me) return;
+  const box = document.getElementById("me"), open = ongoing(phase);
+  if (!me.team) return box.replaceChildren(el("p", { class: "allowance" }, open ? "This NDIF account has not submitted yet. The steps below show how to enter." : `This NDIF account has not submitted. Phase ${phase} is now closed.`));
   const limit = me.rate_limit;
-  const allowance = limit.remaining == null ? "No limit on submissions." : `${limit.remaining} of ${limit.max} submissions left in this ${limit.window_hours}-hour window` + (limit.retry_at ? `; the next opens ${when(limit.retry_at)}.` : ".");
+  const allowance = !open ? `Phase ${phase} is now closed: no more submissions are accepted${phases > 1 ? " in it" : ""}.` : limit.remaining == null ? "No limit on submissions." : `${limit.remaining} of ${limit.max} submissions left in this ${limit.window_hours}-hour window` + (limit.retry_at ? `; the next opens ${when(limit.retry_at)}.` : ".");
+  const submissions = me.submissions.filter((s) => s.phase === phase);
+  const width = 5 + others().length;
   box.replaceChildren(
     el("p", { class: "team" }, me.team),
     el("p", { class: "allowance" }, allowance),
     el("table", { class: "mine" },
-      el("thead", {}, el("tr", {}, el("th", {}, "Status"), el("th", {}, "Submitted"), el("th", {}, "Notes"), el("th", { class: "num" }, title(primary())))),
-      el("tbody", {}, me.submissions.length ? me.submissions.flatMap((s) => [
+      // The board's columns, as on the board: a submission can have a score in one and none in another.
+      el("thead", {}, el("tr", {}, el("th", {}, "Status"), el("th", {}, "Submitted"), el("th", {}, "Notes"), others().map((name) => el("th", { class: "num" }, title(name))), el("th", { class: "num" }, title(primary())), el("th", {}))),
+      el("tbody", {}, submissions.length ? submissions.flatMap((s) => [
         el("tr", {},
-          el("td", { class: "status" }, el("i", { class: "state " + s.status }), describe(s)),
+          el("td", { class: "status" }, el("i", { class: "state " + s.status }), describe(s), s.flagged ? flag() : null),
           el("td", { class: "when" }, when(s.submitted_at)),
           el("td", { class: "detail" }, Object.values(s.fields).join(", ")),
-          el("td", { class: "score num" }, s.results ? number(s.results.metrics[primary()]) : "—")),
+          others().map((name) => el("td", { class: "other num" + (s.results?.metrics[name] == null ? " none" : ""), "data-label": title(name) }, number(s.results?.metrics[name]))),
+          el("td", { class: "score num" }, s.results ? number(s.results.metrics[primary()]) : "—"),
+          // A finished submission can be taken off the leaderboard by its team, until its phase closes.
+          el("td", { class: "remove" }, open && ["scored", "failed"].includes(s.status) ? el("button", { type: "button", title: "Remove from the leaderboard", "aria-label": "Remove this submission from the leaderboard", onclick: () => withdraw(s) }, "×") : null)),
         // Why a submission failed gets the full width of the table, under its row.
-        s.error ? el("tr", { class: "reason" }, el("td", { colspan: "4" }, el("pre", { class: "log" }, s.error))) : null,
+        s.error ? el("tr", { class: "reason" }, el("td", { colspan: String(width) }, el("pre", { class: "log" }, s.error))) : null,
+        // So does what the organizers wrote when they flagged it.
+        s.flag_note ? el("tr", { class: "reason" }, el("td", { colspan: String(width) }, el("p", { class: "flag-note" }, `Flagged for review: ${s.flag_note}`))) : null,
       ]) :
-        el("tr", {}, el("td", { colspan: "4" }, "No submissions yet.")))));
+        el("tr", {}, el("td", { colspan: String(width) }, open ? "No submissions yet." : `No submissions in Phase ${phase}.`)))));
+}
+
+async function withdraw(submission) {
+  if (!confirm("Remove this submission from the leaderboard?\n\nIt leaves the leaderboard and this list for good, and it still counts against your submission limit.")) return;
+  await fetch(`/api/submissions/${submission.id}`, { method: "DELETE", headers: { "X-NDIF-API-Key": document.getElementById("key").value.trim() } });
+  loadMe();
+  loadBoard();
 }
 
 // Where entering starts: the same two links as the challenge's page on ndif.us.
@@ -461,14 +713,18 @@ const REGISTRATION_URL = "https://forms.gle/enBNFNUBDj5SWvfC9";
 function renderSteps() {
   const flags = config.fields.map((field) => ` --${field.name} ${field.choices[0]}`).join("");
   const link = (url, text) => el("a", { href: url }, text);
+  const code = (text) => el("code", {}, text);
   const repository = (config.links || {}).GitHub;
+  // The steps of the challenge's own page (ndif.us/looped-lens-challenge/#how-to-enter), which change with it.
   const steps = [
     [["Get an NDIF API key at ", link(KEY_URL, "login.ndif.us"), "."]],
-    [["Register for the challenge with the ", link(REGISTRATION_URL, "registration form"), ". Use the email your NDIF key was created with."]],
-    repository ? [["Clone the ", link(repository, "repository"), " and install it."], `git clone ${repository}\ncd ${repository.split("/").pop()}\nuv sync && source .venv/bin/activate\nexport NDIF_API_KEY=...`] : null,
-    ["Run your method on the public datasets and see its score, with full errors.", "python submit.py --local"],
-    ["Submit it. Name your team the first time; the name stays with your NDIF account.", `python submit.py --team "Your team"${flags} --wait`],
-    ["Check on a submission, or see how many you have left.", "python submit.py --status"],
+    [["Register for the challenge with the ", link(REGISTRATION_URL, "registration/waitlist form"), ". Use the email your NDIF key was created with."]],
+    repository ? [["Clone the ", link(repository, "repository"), " and install it with ", link("https://docs.astral.sh/uv/", "uv"), "."], `git clone ${repository}\ncd ${repository.split("/").pop()}\nuv sync && source .venv/bin/activate\nexport NDIF_API_KEY=...`] : null,
+    [["Run the starter logit lens on the 10 practice questions. It executes on NDIF and is scored on your machine by exact matching. To score with the leaderboard's judge instead, run ", code("uv sync --group evaluator"), " and set ", code("OPENAI_API_KEY"), "."], "python submit.py --local"],
+    [["Write your lens as a function in ", code("submission/lenses.py"), ". We run the model, then call the function once per layer visit with the state at the question's read position. It returns up to 10 token ids, best first. Trained weights go on the Hugging Face Hub and are loaded with ", code("lenses.fetch"), "."],
+      "def my_lens(model, h, block_states, layer):\n    # h: the running state entering this layer visit, shape [2304]\n    # block_states: states set aside by earlier blocks, shape [blocks, 2304]\n    scores = model.lm_head(model.model.language_model.norm(h))\n    return scores.float().topk(10).indices"],
+    [["Name the function in ", code("submission/submission.yaml"), ", with up to 10 of the model's 48 layer visits. The same visits are read for every question."], "lens: lenses.my_lens\nlayers: [12, 24, 36, 44, 47]"],
+    ["Submit. The team name is needed the first time only, and one NDIF account is one team. Your best score appears on the board above.", `python submit.py --team "My Team"${flags} --wait\npython submit.py --status`],
   ].filter(Boolean);
   document.getElementById("steps").replaceChildren(...steps.map(([text, command]) => el("li", {}, el("div", {}, text), command ? el("pre", {}, el("code", {}, command)) : null)));
 }
@@ -527,8 +783,15 @@ function mountMark() {
   mark.addEventListener("click", () => { if (!fall) { extra = extra * 1.2 + KICK; wake(); } });
 }
 
+// A phase's board comes with how it is set out: what is said about it, its columns and what it
+// is ranked on. Those replace the competition's own, which /api/config gave.
 async function loadBoard() {
-  rows = (await (await fetch("/api/leaderboard")).json()).rows;
+  const asked = view.phase;
+  const answer = await (await fetch("/api/leaderboard" + (asked ? `?phase=${asked}` : ""))).json();
+  if (asked !== view.phase) return;  // the reader has opened another phase's tab since
+  let board;
+  ({ rows, phase, phases, begun, ...board } = answer);
+  Object.assign(config, board);
   render();
 }
 
@@ -537,21 +800,78 @@ async function loadMe() {
   if (!key) return;
   const response = await fetch("/api/me", { headers: { "X-NDIF-API-Key": key } });
   const body = await response.json();
-  if (response.ok) renderMe(body);
+  me = response.ok ? body : null;
+  if (me) renderMe();
   else document.getElementById("me").replaceChildren(el("p", { class: "problem" }, body.detail || "Could not load your submissions."));
+}
+
+// Confetti for a phase that has ended with its results in: when the page opens on one, and each
+// time the reader opens its tab. Not while some is still falling.
+function celebrate() {
+  if (!ongoing(phase) && rows.some((row) => row.rank === 1) && !document.querySelector(".confetti")) confetti();
+}
+
+// Confetti in the logo's inks falls from the top of the window once, then the canvas is taken away.
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = el("canvas", { class: "confetti", "aria-hidden": "true" });
+  document.body.append(canvas);
+  const pen = canvas.getContext("2d");
+  const inks = ["--ink-purple", "--ink-mid", "--ink-blue"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+  let width = 0, height = 0;
+  const fit = () => {
+    const ratio = window.devicePixelRatio || 1;
+    width = window.innerWidth; height = window.innerHeight;
+    canvas.width = width * ratio; canvas.height = height * ratio;
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  };
+  fit();
+  window.addEventListener("resize", fit);
+  // Each piece starts above the window, so that they arrive over about two seconds.
+  const pieces = Array.from({ length: 160 }, (_, i) => ({
+    x: Math.random() * width, y: -20 - Math.random() * height * 0.9,
+    wide: 6 + Math.random() * 5, tall: 9 + Math.random() * 7,
+    fall: 2.4 + Math.random() * 2.6, drift: Math.random() * 1.6 - 0.8, sway: Math.random() * 6.28,
+    turn: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.25, ink: inks[i % inks.length],
+  }));
+  let last = performance.now();
+  const frame = (now) => {
+    const step = Math.min(50, now - last) / 16.7;  // in sixtieths of a second, so a slow frame moves a piece no further
+    last = now;
+    pen.clearRect(0, 0, width, height);
+    let falling = 0;
+    for (const piece of pieces) {
+      piece.y += piece.fall * step;
+      piece.x += (piece.drift + Math.sin(piece.sway + piece.y / 40)) * step;
+      piece.turn += piece.spin * step;
+      if (piece.y < height + 20) falling++;
+      pen.save();
+      pen.translate(piece.x, piece.y);
+      pen.rotate(piece.turn);
+      pen.fillStyle = piece.ink;
+      pen.fillRect(-piece.wide / 2, -piece.tall / 2, piece.wide, piece.tall * Math.abs(Math.cos(piece.turn * 2)) + 1);
+      pen.restore();
+    }
+    if (falling) requestAnimationFrame(frame);
+    else { window.removeEventListener("resize", fit); canvas.remove(); }
+  };
+  requestAnimationFrame(frame);
 }
 
 async function start() {
   config = await (await fetch("/api/config")).json();
+  // Known before the first board is drawn, which shows whether Phase 1 still takes submissions.
+  if (config.closes) { closes = Date.parse(config.closes); ahead = Date.parse(config.now) - Date.now(); }
   document.title = config.title;
   document.getElementById("title").textContent = config.title;
-  document.getElementById("intro").textContent = config.intro;
   if (config.accent) document.documentElement.style.setProperty("--accent", config.accent);
   document.getElementById("links").replaceChildren(...Object.entries(config.links || {}).map(([label, url]) => el("a", { href: url }, label)));
   document.getElementById("me-form").addEventListener("submit", (event) => { event.preventDefault(); loadMe(); });
   renderSteps();
   mountMark();
   await loadBoard();
+  mountCountdown();  // after the board, which says whether a later phase has begun
+  celebrate();
   // Rows rise in once, on arrival; later redraws are immediate.
   setTimeout(() => document.getElementById("board").classList.remove("arriving"), 2500);
   setInterval(() => { loadBoard(); loadMe(); }, 30000);

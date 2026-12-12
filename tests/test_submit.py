@@ -61,7 +61,7 @@ def run(monkeypatch, capsys, competition, space_url):
 def test_submit_then_follow_to_the_scores(run, state, any_submission):
     code, said = run("--team", "Ada", "--submission", str(any_submission))
     assert code == 0, said
-    assert "packaged 1 files" in said and "submitted as Ada: " in said
+    assert "packaged 2 files" in said and "submitted as Ada: " in said
     (stored,) = state.submissions()
     assert stored.fields == {} and stored.id in said
 
@@ -99,5 +99,5 @@ def test_refusals_reach_the_participant_in_words(run, any_submission):
 def test_a_submission_without_an_entry_file_is_not_uploaded(run, state, tmp_path):
     (tmp_path / "notes.txt").write_text("no method here")
     code, said = run("--team", "Ada", "--submission", str(tmp_path))
-    assert code != 0 and "exactly one of main.py or main.ipynb" in said
+    assert code != 0 and "a submission needs a submission.yaml" in said
     assert state.submissions() == []

@@ -1,17 +1,19 @@
 """Submissions and teams: one DynamoDB table and one S3 bucket.
 
-The table holds three kinds of item, told apart by their partition key::
+The table holds four kinds of item, told apart by their partition key::
 
     pk             sk               what
     "submission"   <submission id>  one per submission; ids sort by time
     "team"         <email>          the display name an NDIF account chose
     "team-name"    <name, folded>   reserves a display name for one account
+    "phase"        <start time>     one per phase after the first: when it began
 
 The bucket holds the files of each submission::
 
     submissions/<id>.zip          the uploaded package, kept
     credentials/<id>.json         the submitter's keys for the run; the state
-                                  machine deletes it when the run ends
+                                  machine deletes it when the run ends, and
+                                  `manage.py cancel` when it stops one
     runs/<id>/*-links.json        what each task may read and write, as links
     runs/<id>/outputs.tar.gz      what the run wrote
     runs/<id>/report.json         the runner's report
@@ -39,7 +41,7 @@ from botocore.exceptions import ClientError
 QUEUED, RUNNING, EVALUATING, SCORED, FAILED = "queued", "running", "evaluating", "scored", "failed"
 IN_FLIGHT = (QUEUED, RUNNING, EVALUATING)
 
-SUBMISSION, TEAM, TEAM_NAME = "submission", "team", "team-name"
+SUBMISSION, TEAM, TEAM_NAME, PHASE = "submission", "team", "team-name", "phase"
 
 # What each task is allowed to touch: a name, the HTTP method its link permits,
 # and the object the link points at. A task is started with one environment
@@ -75,6 +77,9 @@ class Submission:
     report: dict | None = None  # runner.RunReport, once the run has ended
     results: dict | None = None  # the evaluator's envelope, once it has been scored
     error: str | None = None  # set when the pipeline itself broke
+    excused: str | None = None  # an organizer's reason why this failure does not count against the team
+    flagged: str | None = None  # set while the organizers review it: their note to its team, "" when they left none
+    withdrawn: str | None = None  # when its team took it off the board; it is kept, and still counts against the limit
 
     @classmethod
     def from_item(cls, item: dict) -> "Submission":
@@ -88,7 +93,17 @@ class Submission:
             report=json.loads(item["report"]) if item.get("report") else None,
             results=json.loads(item["results"]) if item.get("results") else None,
             error=item.get("error"),
+            excused=item.get("excused"),
+            flagged=item.get("flagged"),
+            withdrawn=item.get("withdrawn"),
         )
+
+
+def team_name(given: str) -> str | None:
+    """A team name as it is stored, with runs of spaces made one. None when the
+    text cannot be a name: it has to be 2 to 40 printable characters."""
+    name = " ".join(given.split())
+    return name if 2 <= len(name) <= 40 and name.isprintable() else None
 
 
 def new_id(now: datetime) -> str:
@@ -140,6 +155,34 @@ class State:
             raise
         self.table.put_item(Item={"pk": TEAM, "sk": email, "name": name})
 
+    def team_account(self, name: str) -> str | None:
+        """The email of the NDIF account that holds a team name, in any casing."""
+        item = self.table.get_item(Key={"pk": TEAM_NAME, "sk": name.casefold()}).get("Item")
+        return item["email"] if item else None
+
+    def rename_team(self, email: str, name: str) -> None:
+        """Give an account's team another name, on its past submissions too. Raises
+        ``NameTaken`` when a different account holds the name."""
+        old = self.team_of(email)
+        self.register_team(email, name)
+        if old.casefold() != name.casefold():
+            self.table.delete_item(Key={"pk": TEAM_NAME, "sk": old.casefold()})
+        for submission in self.submissions():
+            if submission.email == email:
+                self.table.update_item(
+                    Key={"pk": SUBMISSION, "sk": submission.id},
+                    UpdateExpression="SET #team = :name",
+                    ExpressionAttributeNames={"#team": "team"},
+                    ExpressionAttributeValues={":name": name},
+                )
+
+    def remove_team(self, email: str) -> None:
+        """Forget an account's team and free its name. Its submissions are not
+        touched: remove them first."""
+        if name := self.team_of(email):
+            self.table.delete_item(Key={"pk": TEAM_NAME, "sk": name.casefold()})
+        self.table.delete_item(Key={"pk": TEAM, "sk": email})
+
     # ---------------------------------------------------------- submissions --
 
     def submissions(self) -> list[Submission]:
@@ -175,6 +218,61 @@ class State:
         )
         return submission
 
+    def files(self, submission_id: str) -> list[str]:
+        """The key of every object stored for a submission: its package, its
+        credentials while they exist, and everything its run wrote."""
+        listing = self.s3.get_paginator("list_objects_v2")
+        prefixes = (f"submissions/{submission_id}.zip", f"credentials/{submission_id}.json", f"runs/{submission_id}/")
+        return [obj["Key"] for prefix in prefixes for page in listing.paginate(Bucket=self.bucket, Prefix=prefix) for obj in page.get("Contents", [])]
+
+    def remove(self, submission_id: str) -> None:
+        """Delete a submission for good: its files, then its record. The record
+        goes last, so a removal that stops halfway can be run again."""
+        for key in self.files(submission_id):
+            self.s3.delete_object(Bucket=self.bucket, Key=key)
+        self.table.delete_item(Key={"pk": SUBMISSION, "sk": submission_id})
+
+    def excuse(self, submission_id: str, reason: str) -> bool:
+        """Record that a failed submission was not its team's doing. Returns
+        False, changing nothing, when the submission has not failed."""
+        try:
+            self.table.update_item(
+                Key={"pk": SUBMISSION, "sk": submission_id},
+                UpdateExpression="SET excused = :reason",
+                ConditionExpression="#status = :failed",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":reason": reason, ":failed": FAILED},
+            )
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                raise
+            return False
+        return True
+
+    def flag(self, submission_id: str, note: str = "") -> None:
+        """Mark a submission as under review, with a note for its team if there
+        is one. It keeps its place on the board, where it carries a warning."""
+        self.table.update_item(
+            Key={"pk": SUBMISSION, "sk": submission_id},
+            UpdateExpression="SET flagged = :note",
+            ConditionExpression="attribute_exists(pk)",
+            ExpressionAttributeValues={":note": note},
+        )
+
+    def unflag(self, submission_id: str) -> None:
+        """Take the review mark off a submission."""
+        self.table.update_item(Key={"pk": SUBMISSION, "sk": submission_id}, UpdateExpression="REMOVE flagged", ConditionExpression="attribute_exists(pk)")
+
+    def withdraw(self, submission_id: str) -> None:
+        """Take a submission off the board at its team's request. Nothing is
+        deleted: the record and the files stay, marked with when it happened."""
+        self.table.update_item(
+            Key={"pk": SUBMISSION, "sk": submission_id},
+            UpdateExpression="SET withdrawn = :now",
+            ConditionExpression="attribute_exists(pk)",
+            ExpressionAttributeValues={":now": utcnow().isoformat(timespec="seconds")},
+        )
+
     def progress(self, submission_id: str) -> dict | None:
         """The latest progress event a running submission reported, if any."""
         try:
@@ -182,6 +280,18 @@ class State:
             return json.loads(body)
         except (ClientError, ValueError):
             return None
+
+    # --------------------------------------------------------------- phases --
+
+    def phase_starts(self) -> list[str]:
+        """When each phase after the first began, oldest first. A competition is
+        in phase 1 until a new one is started, so by default there are none."""
+        return [item["sk"] for item in self.table.query(KeyConditionExpression=Key("pk").eq(PHASE))["Items"]]
+
+    def start_phase(self) -> None:
+        """Begin a new phase now. Submissions made from this moment belong to it;
+        nothing stored about the earlier ones changes."""
+        self.table.put_item(Item={"pk": PHASE, "sk": utcnow().isoformat(timespec="seconds")})
 
     # ------------------------------------------------------------- dispatch --
 

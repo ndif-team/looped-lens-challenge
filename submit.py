@@ -5,8 +5,8 @@
     python submit.py --team NAME --wait      submit submission/ and wait for the scores
     python submit.py --status                your team's submissions and remaining attempts
 
-Your method is everything under ``submission/``: an entry file (``main.py`` or
-``main.ipynb``) plus whatever it needs beside it. ``--local`` runs it exactly as
+Your method is everything under ``submission/``: an entry file, ``submission.yaml``, which
+names your lens function, plus the module that holds it. ``--local`` runs it exactly as
 the leaderboard does, one process per dataset, and scores it with the same
 evaluator, so a method that works locally works when submitted.
 
@@ -197,15 +197,17 @@ class Client:
 
 def describe(submission: dict) -> str:
     """One line saying where a submission is."""
-    status = submission["status"]
+    line = status = submission["status"]
     if status == "queued":
         ahead = submission.get("queued_ahead") or 0
-        return f"queued ({ahead} ahead)" if ahead else "queued (next up)"
-    if status == "running" and (progress := submission.get("progress")):
-        return f"running {progress['dataset']} ({progress['index']}/{progress['total']})"
-    if status == "failed":
-        return f"failed: {submission.get('error') or 'no reason recorded'}"
-    return status
+        line = f"queued ({ahead} ahead)" if ahead else "queued (next up)"
+    elif status == "running" and (progress := submission.get("progress")):
+        line = f"running {progress['dataset']} ({progress['index']}/{progress['total']})"
+    elif status == "failed":
+        line = f"failed: {submission.get('error') or 'no reason recorded'}"
+    if submission.get("flagged"):  # the organizers are reviewing it
+        line += "  [potentially invalid: flagged for review" + (f": {note}]" if (note := submission.get("flag_note")) else "]")
+    return line
 
 
 def wait(client: Client, submission_id: str, columns: list[str]) -> int:

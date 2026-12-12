@@ -7,6 +7,14 @@ The correct option is the one equal to `intermediate`. `family` names the group 
 scored in. `task_type` and `rules` are what the judge is told about the question: the line that
 fills {task_type} in its user message, and the rules that fill {rules} in its system prompt.
 An optional `groups` ({breakdown name: this question's group}) adds breakdowns to the score card.
+Questions whose `groups` name the same `sample` are scored together: the sample passes only if
+every one of them does.
+
+A question can bring the judge's messages itself, and is then judged line by line (scoring.py):
+    {"id", "family", "prompt", "judge_system", "judge_user",
+     "judge_images": {name: path from the question file's directory}, ...}
+It has no options. `judge_user` has the places {n} and {readout}, and the judge is shown the
+images before it, in the order they are listed.
 
 Submission (what a participant's code returns for one question):
     {"id": "<question id>", "readouts": [{"layer": 12, "tokens": [" first", " second", ...]}, ...]}
@@ -26,8 +34,13 @@ def read_questions(path, into=None):
             continue
         q = json.loads(line)
         assert q["id"] not in out, f"duplicate question id {q['id']}"
-        assert q["intermediate"] in q["options"], q["id"]
-        assert isinstance(q.get("task_type"), str) and isinstance(q.get("rules"), str), f"{q['id']}: no task_type or rules"
+        if "judge_images" in q:
+            assert isinstance(q.get("judge_system"), str) and isinstance(q.get("judge_user"), str), f"{q['id']}: no judge_system or judge_user"
+            q["judge_images"] = [str(Path(path).parent / image) for image in q["judge_images"].values()]
+            assert all(Path(image).is_file() for image in q["judge_images"]), f"{q['id']}: a judge image is missing"
+        else:
+            assert q["intermediate"] in q["options"], q["id"]
+            assert isinstance(q.get("task_type"), str) and isinstance(q.get("rules"), str), f"{q['id']}: no task_type or rules"
         out[q["id"]] = q
     return out
 

@@ -2,6 +2,7 @@
 no model: a token names an option only if it equals it. The questions here are made up; the
 competition's are private."""
 
+import base64
 import json
 
 import pytest
@@ -47,18 +48,22 @@ def no_judge_model(monkeypatch):
     monkeypatch.setenv("LENS_EVAL_JUDGE", "string-match")
 
 
+def lay_out(tmp_path, family: str, questions: list) -> evaluator.Dataset:
+    """One family as the evaluator sees it, before the lens has written anything."""
+    private, output = tmp_path / "data" / family / "private", tmp_path / "out" / family
+    private.mkdir(parents=True)
+    output.mkdir(parents=True)
+    (private / "questions.jsonl").write_text("".join(json.dumps({**q, "family": family, "prompt": "?", "answer": "?", "task_type": "a made-up task", "rules": "- A made-up rule."}) + "\n" for q in questions))
+    return evaluator.Dataset(family, tmp_path / "data" / family / "inputs", private, output)
+
+
 @pytest.fixture
 def scored(tmp_path) -> list[evaluator.Dataset]:
     """The three families as the evaluator sees them, with the lens's readouts written."""
     datasets = []
     for family, questions in QUESTIONS.items():
-        private, output = tmp_path / "data" / family / "private", tmp_path / "out" / family
-        private.mkdir(parents=True)
-        output.mkdir(parents=True)
-        (private / "questions.jsonl").write_text("".join(json.dumps({**q, "family": family, "prompt": "?", "answer": "?", "task_type": "a made-up task", "rules": "- A made-up rule."}) + "\n" for q in questions))
-        dataset = evaluator.Dataset(family, tmp_path / "data" / family / "inputs", private, output)
-        write(dataset, [row(q["id"]) for q in questions])
-        datasets.append(dataset)
+        datasets.append(lay_out(tmp_path, family, questions))
+        write(datasets[-1], [row(q["id"]) for q in questions])
     return datasets
 
 
@@ -71,7 +76,7 @@ def test_envelope_for_complete_readouts(scored):
         {"name": "guessing", "metrics": {"pass_rate": 0.5}},
         {"name": "linking", "metrics": {"pass_rate": 0.0}},
     ]
-    assert results["message"] == "Passed 3 of 6 questions. Scored by exact matching, without the leaderboard's judge model. Layers read: 5, 9."
+    assert results["message"] == "Scored by exact matching, without the leaderboard's judge model. Layers read: 5, 9."
     assert results["details"]["score_card"]["run"]["judge_model"] == "string-match"
     # A breakdown comes from the question itself: this code knows no kind of question.
     assert results["details"]["score_card"]["families"]["adding"]["by"] == {"size": {"small": {"n": 1, "passed": 1, "score": 1.0}}}
@@ -85,6 +90,62 @@ def test_a_question_passes_only_when_its_target_has_the_most_votes(scored):
     assert evaluator.score(scored)["breakdown"][2]["metrics"] == {"pass_rate": 0.0}
     write(scored[2], [{"id": "link-901", "readouts": [{"layer": 5, "tokens": ["red"]}, {"layer": 9, "tokens": ["red", "blue"]}]}, row("link-902")])
     assert evaluator.score(scored)["breakdown"][2]["metrics"] == {"pass_rate": 0.5}
+
+
+def test_questions_of_one_sample_pass_or_fail_together(tmp_path):
+    # Two samples of two questions each. The lens gets both questions of the first and one of the second.
+    sides = [("pair-901", "one", "left"), ("pair-902", "one", "right"), ("pair-903", "two", "left"), ("pair-904", "two", "right")]
+    dataset = lay_out(tmp_path, "pairing", [{"id": i, "intermediate": "red", "options": OPTIONS, "groups": {"sample": sample, "side": side}} for i, sample, side in sides])
+    write(dataset, [{"id": i, "readouts": [{"layer": 5, "tokens": [" blue" if i == "pair-904" else " red"]}]} for i, _, _ in sides])
+    results = evaluator.score([dataset])
+    assert results["ok"], results
+    assert results["metrics"] == {"pass_rate": 0.5}
+    family = results["details"]["score_card"]["families"]["pairing"]
+    assert (family["passed"], family["n"]) == (1, 2)  # samples, which is what the score counts
+    assert family["by"] == {"side": {"left": {"n": 2, "passed": 2, "score": 1.0}, "right": {"n": 2, "passed": 1, "score": 0.5}}}
+    assert results["details"]["outcomes"] == {"pair-901": "pass", "pair-902": "pass", "pair-903": "pass", "pair-904": "fail"}
+
+
+def test_a_question_that_brings_the_judges_messages_scores_the_share_of_its_lines(tmp_path, monkeypatch):
+    """Such a question has no options. The judge is shown its images and labels each line, and
+    a label counts only if the tokens it cites are on that line."""
+    import lens_eval.run
+
+    dataset = lay_out(tmp_path, "showing", [{"id": "show-901", "judge_system": "Label each line.", "judge_user": "Top {n}:\n{readout}", "judge_images": {"near": "shown/near.png", "far": "shown/far.png"}}])
+    (dataset.private / "shown").mkdir()
+    for name in ("near", "far"):
+        (dataset.private / "shown" / f"{name}.png").write_bytes(name.encode())
+    write(dataset, [{"id": "show-901", "readouts": [{"layer": layer, "tokens": tokens} for layer, tokens in ((5, [" cat", " the"]), (9, [" fur"]), (12, [" of"]), (20, [" a"]))]}])
+
+    # The judge that needs no model sees no image, and accepts no line.
+    assert evaluator.score([dataset])["metrics"] == {"pass_rate": 0.0}
+
+    asked = []
+
+    class Labels:
+        model = "some/model"
+
+        async def map(self, system, user, images):
+            asked.append((system, user, images))
+            lines = [
+                {"line": "α", "judgement": "C", "tokens": ["Cat"]},
+                {"line": "β", "judgement": "A", "tokens": ["fur", "dog"]},  # " dog" is not on that line
+                {"line": "γ", "judgement": "N", "tokens": []},
+                {"line": "δ", "judgement": "A", "tokens": []},  # cites nothing
+            ]
+            return {"parsed": {"lines": lines}, "raw": "", "attempts": 1, "error": None, "cost": 0.0}
+
+    monkeypatch.setattr(lens_eval.run, "make_judge", lambda model: Labels())
+    results = evaluator.score([dataset])
+    assert results["ok"], results
+    assert results["metrics"] == {"pass_rate": 0.25} and results["details"]["outcomes"] == {"show-901": 0.25}
+    assert results["message"] == "Layers read: 5, 9, 12, 20."  # and no count of questions, which would not add up to 0.25
+    assert results["details"]["score_card"]["families"]["showing"]["ci95"] is None  # an interval is for passes and fails
+    shown = [f"data:image/png;base64,{base64.b64encode(name.encode()).decode()}" for name in ("near", "far")]
+    assert asked == [("Label each line.", "Top 10:\n[α]  cat |  the\n[β]  fur\n[γ]  of\n[δ]  a", shown)]
+
+    (dataset.private / "shown" / "far.png").unlink()
+    assert "a judge image is missing" in evaluator.score([dataset])["details"]["traceback"]
 
 
 def test_missing_readouts_file(scored):
@@ -116,7 +177,7 @@ def test_missing_and_unusable_questions_count_as_failed(scored):
     assert results["ok"], results
     assert results["breakdown"][0]["metrics"] == {"pass_rate": 0.0}
     assert results["message"] == (
-        "Passed 1 of 6 questions. Scored by exact matching, without the leaderboard's judge model. Layers read: 5, 9. "
+        "Scored by exact matching, without the leaderboard's judge model. Layers read: 5, 9. "
         "adding: 1 question without a readout; 1 question with an unusable readout (more than 10 layers)."
     )
     assert results["details"]["outcomes"]["sum-901"] == "invalid" and results["details"]["outcomes"]["sum-902"] == "missing"

@@ -1,4 +1,4 @@
-"""Start a submission's entry file once per dataset and report what happened."""
+"""Start a submission's entry once per dataset and report what happened."""
 
 from __future__ import annotations
 
@@ -13,7 +13,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-ENTRY_FILES = ("main.py", "main.ipynb")
+from runner.lens import EntryError, load_entry
+
+ENTRY_FILE = "submission.yaml"
 
 # Variables with this prefix configure the task around the method (upload URLs
 # and the like). They are never passed on to the method's process.
@@ -60,20 +62,22 @@ def load_manifest(path: Path) -> tuple[list[Dataset], dict]:
 
 
 def find_entry(submission: Path) -> Path:
-    """The submission's entry file. Raises ``ValueError`` unless there is exactly one."""
-    found = [submission / name for name in ENTRY_FILES if (submission / name).is_file()]
-    if len(found) != 1:
-        have = ", ".join(p.name for p in found) or "neither"
-        raise ValueError(f"a submission needs exactly one of {' or '.join(ENTRY_FILES)} at its top level (found {have})")
-    return found[0]
+    """The submission's entry file. Raises ``ValueError`` when there is none, or when it has a
+    mistake in it."""
+    entry = submission / ENTRY_FILE
+    if not entry.is_file():
+        raise ValueError(f"a submission needs a {ENTRY_FILE} at its top level")
+    try:
+        load_entry(entry)
+    except EntryError as error:
+        raise ValueError(f"{ENTRY_FILE}: {error}") from None
+    return entry
 
 
 def _command(entry: Path) -> list[str]:
-    if entry.suffix == ".ipynb":
-        # A notebook is executed by a small script of ours, run by file path so
-        # the method's process does not need this package on its import path.
-        return [sys.executable, str(Path(__file__).with_name("notebook.py")), entry.name]
-    return [sys.executable, entry.name]
+    # The entry names a lens function. A script of ours runs the model and calls it. The script
+    # is run by file path, so the method's process does not need this package on its import path.
+    return [sys.executable, str(Path(__file__).with_name("lens.py")), entry.name]
 
 
 def _directory_megabytes(path: Path) -> float:

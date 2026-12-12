@@ -8,7 +8,10 @@ with up to 10 layers per question and up to 10 tokens per layer, best first. Thi
 those lines with the family's full questions, which only the evaluator is given, and scores them
 with ``lens_eval`` (final-evals/). A judge model is shown each question's readout and five
 options, never the question, and says which options each layer's tokens name; code then gives
-each layer one vote, and a question passes when its target has the most.
+each layer one vote, and a question passes when its target has the most. How a question is
+judged comes from the question itself: one that brings the judge's messages has no options and
+scores the share of its readout's lines the judge accepts, and questions of one sample pass or
+fail together (``lens_eval/scoring.py``).
 
 The judge is the model named in ``lens_eval/config.py``, reached at OpenAI with
 ``OPENAI_API_KEY``. Without that key, as on a participant's machine, the judge is
@@ -104,9 +107,10 @@ def _judge() -> str:
 
 
 def _message(datasets: list[Dataset], families: dict, card: dict, results: list[dict], rows: list[dict], strays: dict) -> str:
-    """What the participant is told beside the scores: how many questions passed, the layers
-    that were read, and anything about their file that cost them questions."""
-    said = [f"Passed {card['overall']['passed']} of {card['overall']['n']} questions."]
+    """What the participant is told beside the scores: the layers that were read, and anything
+    about their file that cost them questions. Not how many questions passed: a question can
+    score a part of 1, and some count together, so a count would not add up to the scores."""
+    said = []
     if card["run"]["judge_model"] == STRING_MATCH:
         said.append("Scored by exact matching, without the leaderboard's judge model.")
 
@@ -166,7 +170,8 @@ def evaluate(datasets: list[Dataset]) -> dict:
     # The cost is known only when the judge's service reports it (OpenRouter does, OpenAI does not).
     cost = f", ${card['run']['judge_cost_usd']}" if card["run"]["judge_cost_usd"] else ""
     print(f"[evaluate] {len(rows)} readouts judged by {model} in {seconds}s{cost}", flush=True)
-    outcomes = {result["id"]: ("pass" if result["pass"] else "fail") if result["status"] == "judged" else result["status"] for result in results}
+    # A question judged line by line has a share of its lines for an outcome, not a pass or a fail.
+    outcomes = {result["id"]: result.get("share", "pass" if result["pass"] else "fail") if result["status"] == "judged" else result["status"] for result in results}
     return {
         # The headline is the mean of the families' pass rates.
         "metrics": {"pass_rate": card["overall"]["score"]},
