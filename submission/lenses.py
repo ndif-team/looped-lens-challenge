@@ -1,9 +1,42 @@
-"""A token lens, written as functions that run inside an NDIF trace.
+"""Read the active state entering one visit at the prescribed position.
 
-A lens here takes ``h``, the state entering one layer visit at the read position (a tensor of
-shape [hidden]), and returns scores over the vocabulary ([vocabulary]). Everything in these
-functions executes on NDIF; only the top ten token ids per visit are sent back.
+hybrid_lens returns the ten best token ids. Only static vocabulary and adapter tensors
+are cached across questions on NDIF.
 """
+
+import torch
+
+REPOSITORY = "pranavbelligundu/inkling-looped-lens"
+WEIGHTS_FILE = "answer_lens_v3.safetensors"
+TRAINED_VISIT = 46
+
+# Each NDIF request gets its own module. Never cache a question's state or logits.
+_weights = None
+_junk = None
+
+
+def prepare(device=None):
+    """The legacy runner can prefetch before tracing. The function runner loads lazily."""
+    global _weights
+    if _weights is None:
+        _weights = fetch(REPOSITORY, WEIGHTS_FILE)
+    if device is not None:
+        matrix = _weights["read.v46.U"]
+        if matrix.device != device or matrix.dtype != torch.float32:
+            _weights = {key: value.to(device, torch.float32) for key, value in _weights.items()}
+    return _weights
+
+
+def hybrid_lens(model, h, block_states, layer):
+    """Read the active state alone. The runner supplies block_states at the same position."""
+    global _junk
+    if layer == TRAINED_VISIT:
+        scores = answer_lens(model, h, prepare(h.device), "read.v46")
+    else:
+        scores = logit_lens(model, h)
+    if _junk is None:
+        _junk = torch.tensor(junk_ids(model.tokenizer, scores.shape[-1]), dtype=torch.long, device=scores.device)
+    return top_tokens(scores, _junk, 10)
 
 
 def layers(model):
@@ -58,10 +91,10 @@ def answer_lens(model, h, weights, name: str):
 def junk_ids(tokenizer, vocab_size: int) -> list[int]:
     """Token ids that cannot name anything: no letter or digit (punctuation, whitespace, stray
     bytes) or chat markup such as ``<|content_thinking|>``. A fixed property of the tokenizer,
-    the same for every question; it runs locally, and the ids travel in the request (~23 KB)."""
+    the same for every question. Also exclude tokens beyond the 64-character limit."""
     junk = []
     for token_id, text in enumerate(tokenizer.batch_decode([[i] for i in range(vocab_size)])):
-        if not any(ch.isalnum() for ch in text) or (text.startswith("<|") and text.endswith("|>")):
+        if len(text) > 64 or not any(ch.isalnum() for ch in text) or (text.startswith("<|") and text.endswith("|>")):
             junk.append(token_id)
     return junk
 
