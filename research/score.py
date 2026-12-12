@@ -6,7 +6,7 @@ A token names an option when the two are equal after the official normalization 
 spaces and punctuation removed: final-evals/lens_eval/scoring.py ``_norm``). Each readout votes for
 the option its best-ranked naming token names; a question passes when the intermediate has
 strictly more votes than every other option. The leaderboard's judge also accepts inflections
-and translations, so it can only score a question higher than this.
+and translations, so it can change a vote in either direction.
 """
 
 import argparse

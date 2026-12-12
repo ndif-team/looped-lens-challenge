@@ -103,3 +103,19 @@ Pass rates are by exact match, over the mean of families.
   - `hop_color`'s +0.81 rests on one question; ignore it.
 - **D:** no family shows D's pattern (v7 0.23, v8 0.26, v9 0.09).
 - **Conclusion:** varying content and question form does not reproduce A. A probably differs in something we have not varied, such as the prompt wrapper (system prompt, effort level, a started reply) or the kind of task.
+
+## 12-12 review of the Phase 1 proxy and visit 47
+
+- The December 4 snapshot includes a starter run on D (0.25). That brings D to four measured versions. The proxy now excludes the two historical two-position entries and the 300 training rows by default. All 300 had exact training-input matches.
+- Across seven remaining versions, sport tracks B (Pearson 0.98, range 0.96–0.99 when omitting one version). The few-shot family on C falls from 0.77 to as low as −0.61. The few-shot result is too unstable to use for selection.
+- The v8 replay without visit 47 gained nine passes out of 434 development questions and lost none. All 174 held-out and 173 new-form outcomes stayed the same. See [the review](log-2026-12-12-review.md) for the table and commands.
+- On 48 fresh plain/chat pairs (96 inputs), both visit sets passed the same 17 inputs and zero pairs. The exact target was absent from all six readouts on 74 of 79 failures. Improving target coverage takes priority over further vote tuning.
+
+## 12-12 paired training at visit 46
+
+The [three-seed comparison](log-2026-12-12-paired.md) found no reliable gain from putting
+75% weight on the higher loss in each pair. Compared with equal weighting, the change in
+development pairs passing was +7, 0 and −1. All fits passed 8/38 held-out pairs. The
+held-out family mean was 57.48% with equal weighting and 57.53% with harder-format
+weighting, below the locally reconstructed v8 adapter at 59.43%. Keep the original adapter.
+The paired runs also used fewer updates and less total weight on plain inputs than v8.
