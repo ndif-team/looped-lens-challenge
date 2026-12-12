@@ -4,6 +4,9 @@ Notes that agents (Claude Code, Cursor, …) keep while working on this entry, s
 
 | File | What it holds |
 |---|---|
+| [`log-2026-12-12-phase2.md`](log-2026-12-12-phase2.md) | Phase 2 port, visit selection and runner checks. |
+| [`log-2026-12-12-paired.md`](log-2026-12-12-paired.md) | Three paired-training seeds, error analysis and the decision to retain the v8 adapter. |
+| [`next-steps.md`](next-steps.md) | The paired-format pilot, baseline measurements and criteria for promoting a new lens. |
 | [`leaderboard.md`](leaderboard.md) | What the public leaderboard (and waka.mx/loops) shows: scores, visits other teams read, how the top teams improved over time, and what we take from it. Newest snapshot first. Refresh with `.venv/bin/python research/leaderboard.py --top 15 --history 10`. |
 | [`methods.md`](methods.md) | How other teams build their lenses, from their public write-ups (waka.mx/loops/state, interpretune's issue and HF cards), the run-on controversy, and what it means for us. |
 | [`run-on-lens.md`](run-on-lens.md) | What building a run-on lens would take: the exact method, the swap-test evidence, the compute, data and entry changes we would need, and the options. |

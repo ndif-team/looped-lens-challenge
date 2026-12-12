@@ -1,3 +1,3 @@
-# One readout per visit at the runner's fixed read position.
+# Logit lens at 44 and 45, v8 adapter at 46. Same visits for every input.
 lens: lenses.hybrid_lens
-layers: [24, 36, 43, 44, 45, 46]
+layers: [44, 45, 46]

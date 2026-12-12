@@ -5,10 +5,25 @@ we learned. Details and evidence stay in the session logs (`log-*.md`) and in `f
 file points to them. **Add a row and a section for every new version, and fill in its leaderboard
 result once it is scored.**
 
-## Summary
+## Phase 2
+
+| Version | Branch | Visits | Practice | Public A–E | Status |
+|---|---|---|---|---|---|
+| P2 v8 hybrid | `idea/phase2` | 44, 45, 46 | 8/10 | Unmeasured | Local candidate |
+
+### P2 v8 hybrid, December 12
+
+Merged upstream `59aa1a3` in `0b36a3a`. The official runner calls one function. Visits
+44 and 45 use plain logit projections. Visit 46 retains the public v8 checkpoint.
+All use a fixed list of excluded vocabulary IDs. The old script runner and position
+selection are gone. The short list improves exact target presence per line on the
+development, held-out and prompt-form sets, with one fewer held-out pair passing.
+See [Phase 2 validation](log-2026-12-12-phase2.md). No Phase 2 submission has been made.
+
+## Phase 1 summary
 
 Leaderboard scores per dataset. **Overall (3)** is the mean of A–C, the score before Dataset D was
-added on 2026-11-28. **Overall (4)** is the mean of A–D, today's score; entries from before 11-28
+added on 2026-11-28. **Overall (4)** is the mean of A–D in late Phase 1; entries from before 11-28
 count D as 0, so their overall (4) is low by construction.
 
 | Version | Submitted (UTC) | Branch @ commit | A | B | C | D | Overall (3) | Overall (4) | Status |
@@ -21,8 +36,10 @@ count D as 0, so their overall (4) is low by construction.
 | v5 | 11-27 03:40 | `idea/answer-lens` @ 65e097f | 0.40 | 0.82 | 0.35 | – | 0.524 | 0.393 | Within the rules |
 | v6 | 11-27 08:04 | `idea/hybrid` @ a1dd228 | 0.49 | 0.72 | 0.74 | – | 0.651 | 0.488 | Within the rules |
 | v7 | 11-28 17:56 | `idea/one-trained` @ a5bd0fc | 0.49 | 0.74 | 0.73 | 0.23 | 0.655 | 0.549 | Within the rules |
-| **v8** | 11-29 02:25 | `idea/broad-training` @ dc88c6b | 0.59 | 0.74 | 0.75 | 0.26 | 0.695 | **0.586** | **Current best**, rank 96 of 149 on 11-30 |
-| v9 | not built | `idea/qmark-hybrid` | | | | | | | Candidate; development paused 12-01 |
+| **v8** | 11-29 02:25 | `idea/broad-training` @ dc88c6b | 0.59 | 0.74 | 0.75 | 0.26 | 0.695 | **0.586** | **Phase 1 public best**, rank 96 of 149 on 11-30 |
+| v9 | 12-02 04:23 | `idea/swap-coda-v9` @ bc07a29 | 0.34 | 0.90 | 0.49 | 0.09 | 0.577 | 0.455 | Single fused readout |
+| v8 repeat | 12-04 16:36 | `idea/broad-training` @ fdf2bf3 | 0.59 | 0.7333 | 0.73 | 0.26 | 0.684 | 0.5783 | Last recorded Phase 1 entry |
+| v8 minus 47 | unsubmitted | `idea/leaderboard-proxy` | | | | | | | Six-visit candidate, practice 8/10 |
 
 All scores are from the public leaderboard feed (`research/leaderboard.py --team "Pranav B"`).
 
@@ -72,7 +89,7 @@ All scores are from the public leaderboard feed (`research/leaderboard.py --team
 - **Leaderboard:** 0.549 with the new Dataset D (A 0.49, B 0.74, C 0.73, D 0.23).
 - **Lesson:** on A the logit lens rarely names any option, so the one trained readout often casts the only vote, and it is usually wrong. The lens needed broader training.
 
-### v8: broad training, trained readout at 46 (11-29) — current best
+### v8: broad training, trained readout at 46 (11-29) — Phase 1 public best
 - **Design:** read position. The logit lens at 24, 36, 43, 44, 45, 47; a lens trained on 2,071 questions (8 first families + 11 new ones) at visit 46. Weights `answer_lens_v3.safetensors` on `pranavbelligundu/inkling-looped-lens`.
 - **Offline:** unseen families 0.594 (logit only 0.580); dev chat 0.798, plain 0.532; practice 0.80.
 - **Leaderboard:** **0.586** (A 0.59, B 0.74, C 0.75, D 0.26), rank 96 of 149 on 11-30.
@@ -84,7 +101,22 @@ All scores are from the public leaderboard feed (`research/leaderboard.py --team
 - **The `?` position and a wrong-option loss** (`idea/qmark-hybrid`, 12-01): reading every visit at the last `?` lifts unseen families (logit only 0.58 → 0.67). The loss does not help.
 - **Log:** `log-2026-11-30-claude-mid-visits.md`; numbers in `findings.md`.
 
-### v9 candidates (not built; paused 12-01)
+### Earlier question-mark proposals (paused 12-01)
 Same visits as v8 (24, 36, 43–47), all read at the question's last `?` (the read position when there is none). Offline, against v8 (unseen families / dev chat / dev plain = 0.590 / 0.777 / 0.575):
 - **Option 1:** the logit lens only. 0.668 / 0.545 / 0.451.
 - **Option 2:** the logit lens plus a lens trained at the `?` at visit 47. 0.639 / 0.714 / 0.642.
+
+### v9 and the v8 repeat
+
+The actual v9 used a single fused coda and logit readout at visit 46, at the last question
+mark when available. It scored 1.00 on practice and 0.455 on the four public datasets. Only B
+improved over v8. The position, visit count and decoder all changed together, so that result
+cannot identify the cause. The team then reran the unchanged v8 entry. See commits `6fd7912`
+and `33069f3` for the results on the two experiment branches.
+
+### v8 minus 47 (2026-12-12)
+
+The function and legacy runners share visits 24, 36, 43, 44, 45 and 46 and the original v8
+weights at 46. Removing 47 recovered nine development questions in a replay of v8. No outcomes
+changed on the held-out or new-form splits. Both runners scored 8/10 on practice. See
+[the review](log-2026-12-12-review.md) for the limitations.

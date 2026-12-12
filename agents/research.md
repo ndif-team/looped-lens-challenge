@@ -64,8 +64,9 @@ words: a ranked list of the 10 words the page seems to be about.
 the state at visit 40, last token   ->   lens   ->   " Saturday", " weekend", " days", ...
 ```
 
-We may read up to **10 visits per question**, so each question gets up to 10 of these ranked
-lists, which are called **readouts**.
+The same set of up to **10 visits** applies to every question. The ranked lists are called
+**readouts**. The organizer supplies the position for each question, which can be inside an
+image. The model has finished its forward pass before our lens receives the states.
 
 ### The simplest lens: the logit lens
 
@@ -92,6 +93,12 @@ reasoning ones (arithmetic, "the day after Friday").
 ---
 
 ## 4. What we are changing: the answer lens
+
+**Phase 2 candidate, December 12.** We use the model’s own translator at visits 44 and 45
+and v8’s learned adjustment at 46. Each visit reads only its own active state. The model
+also supplies earlier blocks at that position. Our earlier tests of simple blends gave little
+benefit, so we leave those blocks unused. The paired training pilot did not beat the original
+adjustment on unfamiliar families.
 
 **The idea:** keep the model's own translator, but put a small **adjustment** in front of it,
 one per visit, that we **train** to make the translator read the page correctly.
@@ -133,8 +140,8 @@ we tried first (reading at two places in the question, mixing positions) are not
 trained lens on one visit at one position is explicitly allowed. The leaderboard also shows that
 teams improved mostly by improving their lens, not by picking different visits (section 6).
 
-**Which part of the pipeline we train:** only the adjustment. For each hidden question on the
-leaderboard:
+**How the trained visit works.** Only the adjustment is trained. This example shows the
+voting version of the evaluation.
 
 ```
 hidden question (we never see it)
@@ -147,8 +154,7 @@ hidden question (we never see it)
    → up to 10 readouts → the judge → each readout votes → the question passes or fails
 ```
 
-Everything else stays as in our compliant entry: the visits, the one place per question, the
-filter, the voting.
+The other two visits skip the adjustment. Every visit uses the same vocabulary filter.
 
 **The same pipeline, in detail.** `h` is the page, `U`, `V` and `b` are the numbers we train, and the
 output layer is the model's own, used unchanged:
@@ -181,10 +187,8 @@ output layer is the model's own, used unchanged:
 **Where it is stored:**
 - **While we work:** in one file on our computer, with one adjustment for each visit from 30 to 47.
   It holds only numbers, no code. It is about 10 MB, and it is never committed.
-- **For the entry:** only the visits we choose (10 at most) go to a public page on Hugging Face,
-  about 6 MB.
-- **On the leaderboard:** the entry downloads them at the start of each request and keeps them in
-  memory only.
+- **For the entry**, the public Hugging Face checkpoint contains just the adjustment at 46,
+  about 0.6 MB. It is fetched once per request and kept in memory.
 
 **Why it should raise our score:**
 - **What the logit lens misses.** It assumes a page in the middle of the model is already written
@@ -220,10 +224,15 @@ output layer is the model's own, used unchanged:
 
 ## 5. How a lens is scored
 
-**The setup:** each hidden question has 5 options. One is the intermediate; four are
-distractors, often including the model's final answer.
+**Phase 2 averages five dataset scores.** Three score individual questions by voting.
+Another groups questions in pairs and requires both to pass. The fifth gives the judge no
+options. It scores each line separately and averages the share accepted. A weak visit can
+cost points there even when it usually abstains in a vote.
 
-**The judge** is an AI model. It sees only our readouts and the 5 options. It never sees the
+For the voting tasks, one of five options is the intermediate. The other four are
+distractors, sometimes including the model’s final answer.
+
+**The judge for voting tasks** is an AI model. It sees only our readouts and the 5 options. It never sees the
 question, which option is right, or which visit each readout came from. Its only job is to say,
 for each readout, which options its words *name*.
 
@@ -269,7 +278,22 @@ make it a tie, and it would **fail**.
 
 ## 6. What the leaderboard tells us
 
-As of 2026-11-26 (details in `agents/leaderboard.md`):
+**Why we chose three visits for Phase 2.** On the 96-input diagnostic, visits 5, 36,
+46 and 47 passed 10 questions. Visits 44–46 passed 17, matching the six-visit entry.
+Across the 174 held-out inputs, reducing six visits to three raised the share of lines
+containing the exact target from 28.3% to 37.7%. The family average fell from 59.2% to
+57.1%, and complete pairs fell from 8 to 7 out of 38. The open-ended judge may value
+different things. These figures are local tradeoffs and cannot predict our board score.
+
+**December 12 review.** On the four public Phase 1 datasets, v8 scored 0.586 and 0.578
+on two runs. The next experiment, v9, answered every practice question correctly but scored
+0.455 overall. Its gain on B came with losses on A, C and D. Our sports questions track B
+closely across the versions we tried. We still lack a reliable way to predict the other three
+scores. On 48 new questions asked in two formats, no question passed in both formats.
+On 74 of the 79 failed inputs, the exact target never appeared in the top ten at any visit.
+We tried paired training across three seeds. All six fits tied v8 on held-out pairs.
+
+**Earlier snapshot from November 26**
 
 - **The starter scores 0.66. The best teams now score 0.90–0.99. We are at 0.666** (rank 75 of
   102).
@@ -285,25 +309,14 @@ As of 2026-11-26 (details in `agents/leaderboard.md`):
 
 ## 7. The rules we must follow
 
-On 2026-11-24 the organizers clarified the rules, and one of our entries was flagged. The full
-version is in `LENS_RULES.md`. In plain words:
-
-1. **One place per question.** All readouts for a question come from the same token. We may
-   choose that token by a simple rule (the last token, or the last question mark), but every
-   readout uses it.
-   - *Our flagged entry read one visit at the "?" and the rest at the last token. That is not
-     allowed.*
-2. **One visit per readout.** Each readout comes from one visit, with no adding or mixing
-   readouts from different visits or positions. There are at most 10 visits per question,
-   counting any visit read only to decide.
-3. **No reading the question's text.** The lens may not use the words of the question to build,
-   filter or reorder its readouts. Removing junk like punctuation is fine, as long as it is done
-   the same way for every question.
-4. **It has to really read the model.** No computing the answer ourselves, no answer tables, no
-   other AI models, no trying to see the hidden questions.
-
-**Score is never a reason to bend these.** A rule-breaking entry gets removed, and winners are
-audited.
+1. The organizer runs the model, clears the inputs and supplies one position. We cannot
+   select a question mark, choose another position or intervene during the forward pass.
+2. We list the same visits for every question. Each call reads the active state, saved blocks
+   or both at the supplied visit and position. We return up to ten token IDs.
+3. We cannot use another model, solve from the prompt, carry answers, recover hidden inputs
+   or share question information between calls. Our vocabulary filter is fixed.
+4. Every submission requires approval. A team may submit once every six hours. The five
+   datasets share a 60-minute run limit. Submitted materials become public under MIT.
 
 ---
 
@@ -337,8 +350,7 @@ New questions go here as they come up, newest at the bottom.
 It runs our entry on our own computer, the same way the leaderboard would, but on the 10 public
 practice questions:
 1. It downloads the practice questions.
-2. It starts our entry. The entry sends the questions to NDIF, where the model runs and our lens
-   reads it.
+2. The organizer’s runner sends the questions to NDIF, runs the model and calls our lens.
 3. It writes the readouts to a file.
 4. It scores them by exact matching.
 
@@ -346,18 +358,15 @@ Nothing is submitted, and it costs nothing.
 
 **What happens when we submit to the leaderboard?**
 1. Our entry is zipped and uploaded.
-2. The organizers run it on 290 hidden questions in three datasets. It still uses NDIF under our
-   key.
-3. Their AI judge scores it, and our best score appears on the leaderboard after about 12
-   minutes.
+2. The organizers run it on five hidden datasets using NDIF under our key.
+3. Their judge scores it, and the leaderboard shows the result.
 
-We may submit once every 2 hours. A crash on any dataset fails the whole submission, and we are
-not shown why, so we test locally first.
+We may submit once every 6 hours. A crash on any dataset fails the whole submission.
+We see which dataset failed, but the logs remain private, so we test locally first.
 
-**Why do we read the "last token"?**
-The question names the token to read at: the last one. By that point the model has read the
-whole question. Reading somewhere else is allowed, but then every readout of that question must
-be read there.
+**Who chooses the read position?**
+The organizer sets it per question. Practice uses the last token. For other inputs it
+may be in the middle of text or at a patch of an image.
 
 **Why did the reasoning questions fail?**
 At the last token the model is about to *start thinking* in text. Its translator shows that

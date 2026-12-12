@@ -10,6 +10,15 @@ The code-level version, with file and function references, for agents working on
 
 Measurements behind these claims are in `agents/findings.md`, what other teams score is in `agents/leaderboard.md`, and the rules any lens must follow are in `LENS_RULES.md`.
 
+## Phase 2 entry on 2026-12-12
+
+The merged runner at `59aa1a3` calls `lenses.hybrid_lens(model, h, block_states, layer)`
+after the forward pass and input cleanup. The manifest fixes visits 44, 45 and 46.
+Only 46 uses the published v8 adapter. The other calls use the logit lens. All three
+use the static filter verified by `research/phase2_filter.py`. See the
+[Phase 2 checks](log-2026-12-12-phase2.md) and [rules](../LENS_RULES.md).
+The sections below describe Phase 1 development and the old script runner.
+
 ## How a lens works
 
 ### The state a lens reads
