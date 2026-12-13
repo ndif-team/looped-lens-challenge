@@ -10,6 +10,61 @@
   - `--team "<name>"` prints one team's history; `--team "Pranav B"` is ours.
 - **What the feed shows and doesn't:** it holds scores, run time, the union of visits read, and a `flagged` field. It never shows a lens, its positions or its code, so read the patterns as hints. Every idea taken from here still has to pass `LENS_RULES.md`.
 
+## Snapshot 2026-12-13 01:24 UTC: Phase 2 (187 scored entries, 52 teams)
+
+- **Phase 2 scores five datasets.** `research/leaderboard.py` now prints E as well; before
+  12-13 it showed only A–D, so the printed overall looked inconsistent with them.
+- **Top five:** Ruikai Peng 0.650 (A .72, B .91, C .65, D .93, E .04), Razor R 0.600,
+  Dropout 0.599, Chili 0.591, Amr Sobhy 0.588. Median team best is about 0.47.
+- **Dataset E is near zero for everyone:** 0.00–0.10 on team bests, at most 0.16 on any entry.
+  It barely separates teams, so A–D decide the ranking.
+- **Fewer visits do not raise E on the board.** Mean E by visit count: 3 visits 0.028
+  (17 entries), 4–7 visits 0.022–0.032, 10 visits 0.032 (67 entries). Mean A–D: 3 visits
+  0.546, 8 visits 0.603, 10 visits 0.576. Confounded by lens, but no sign that trimming helps.
+- **Teams on our candidate's visits:** carc.ai reads [44, 45, 46] and scores 0.427 and 0.415.
+  lcb0b reads [43, 44, 45] and scores 0.449–0.468. Most of the top 15 read 8–10 visits,
+  almost always including 42 or 43.
+- **Starter visits** (15 entries) score 0.256–0.429.
+- **Us:** no Phase 2 submission yet; one slot open in the current 6-hour window.
+
+## Snapshot 2026-11-30 23:09 UTC, from waka.mx/loops (1,486 entries, 149 teams): how many use run-on lenses?
+
+- **We are now rank 97 of 149** (0.586). The leader is ekhadley at 0.988, and waka.mx is 56th
+  at 0.694.
+- **The best entries read no coda visits.** Of the 31 teams at ranks 1–31, 16 read no coda
+  visit, among them Daria Kryvosheieva (9 pass-3 visits, 0.980), mingly, Ruikai Peng, Residual
+  Scream, interpretune and hluo.
+  - Victor Godet reads 8 pass-**2** visits and 2 pass-3 visits, and scores 0.975.
+  - With A and B at 1.00, core-only reads are near-impossible for a lens that maps a state
+    straight to the head. Our own measurement gave 0.14–0.24, and interpretune's 0.17. So these
+    16 are almost certainly run-on or skip-to-coda.
+- **The other 15 of the top 31 also read coda visits.** We cannot tell what their lens is. It
+  could be run-on at core visits plus a few coda readouts, or swap-trained coda maps (mingly's
+  `lens3`).
+- **D splits the board in two.**
+  - Ranks 1–31 score D 0.76–0.96.
+  - Most entries below rank 34 that ran on D score 0.18–0.42. Ours is 0.26, and
+    interpretune's logit-style V19 was 0.23.
+  - A middle band of 0.56–0.68 (arena9, runner2, Inscryption, hayheap) looks like partial
+    run-on, such as interpretune's skip-to-coda V23A2 at D 0.50.
+  - A "D 0.0" in the table usually means the team's best entry was scored before D existed, not
+    that its lens fails D. hluo's history shows D 0.00 through 11-27 16:24, then 0.28 at 22:27.
+- **The lens changed, not the visits.** hluo went from D 0.28 to 0.83 between 11-27 22:27 and
+  11-28 04:30, with the identical visits `[16, 24, 34, 36, 40, 43–47]`. The same visit set
+  spans 54.6–94.9 across hluo's entries. waka.mx's pooled spread for the same visits is 5.8
+  points, so a 40-point gap is the lens.
+- **Ridge over all entries:**
+  - helps most: visit 34 (+5.4), 5 (+3.4), 39 (+3.1);
+  - hurts most: 43 (−3.6), 46 (−2.9), 45 (−2.8).
+  - That is the run-on pattern, read at pass 3, with the coda running inside each readout.
+- **Run time is not a barrier.** Core-only run-on entries run in 337–3,318 s: tobygodat 337 s,
+  Ruikai Peng 491 s, mingly 1,044 s.
+- **Our reading:**
+  - **Top 30:** most of it, probably at least 20 of 30, uses run-on or skip-to-coda readouts.
+  - **Whole board:** probably 30–35 of 149 teams. The large majority of teams still use
+    logit-style or tuned lenses, and they sit below 0.75.
+  - **Proven** only for the three teams with public cards.
+
 ## Snapshot 2026-11-30 22:25 UTC (1,478 entries, 149 teams)
 
 Overall is now the mean of four datasets (D was added 11-28). The top 15 are at 0.965–0.988, with A and B at 1.00, C at 0.96–1.00 and D at 0.87–0.96.

@@ -111,6 +111,18 @@ Pass rates are by exact match, over the mean of families.
 - The v8 replay without visit 47 gained nine passes out of 434 development questions and lost none. All 174 held-out and 173 new-form outcomes stayed the same. See [the review](log-2026-12-12-review.md) for the table and commands.
 - On 48 fresh plain/chat pairs (96 inputs), both visit sets passed the same 17 inputs and zero pairs. The exact target was absent from all six readouts on 74 of 79 failures. Improving target coverage takes priority over further vote tuning.
 
+## 12-12 review of the Phase 2 port (Claude)
+
+- **The port reproduces.** Practice 8/10 by exact matching on 12-12 (failures: arith-10, and
+  dayafter-01 and daybefore-04, where 44/45 name only "week" and 46 ranks Sunday first). The
+  visit table in `log-2026-12-12-phase2.md` reproduces exactly with `research/phase2_visits.py`.
+- **The visit-46 adapter emits its training labels off-distribution.** In the smoke run it
+  read "Ghana, Egypt, Tokyo" at the last text token after a blue image, and "1, lose, dry,
+  closed" inside the image, while 44 and 45 read "pure, blue, RGB". With three visits it casts
+  a third of the votes; with six, a sixth. Phase 2 adds image and mid-input positions.
+- **Dataset E does not reward fewer visits** on the public board (see the 12-13 snapshot in
+  `leaderboard.md`), which weakens the main reason for cutting from six visits to three.
+
 ## 12-12 paired training at visit 46
 
 The [three-seed comparison](log-2026-12-12-paired.md) found no reliable gain from putting

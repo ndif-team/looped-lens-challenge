@@ -24,6 +24,9 @@ URL = "https://ndif-looped-lens-challenge.hf.space/api/leaderboard"
 STARTER = [12, 24, 34, 35, 36, 43, 44, 45, 46, 47]
 
 
+DATASETS = "ABCDE"  # Phase 2 scores five datasets; Phase 1 rows lack E and print 0.00
+
+
 def visits_of(row) -> list[int]:
     match = re.search(r"Layers read: ([\d, ]+)", row.get("message") or "")
     return [int(v) for v in match.group(1).split(",")] if match else []
@@ -46,13 +49,13 @@ def main():
 
     best = sorted((r for r in rows if r.get("best")), key=lambda r: -r["metrics"]["pass_rate"])
     print(f"snapshot {stamp}: {len(rows)} scored entries, {len(best)} teams\n")
-    print(f"{'#':>3} {'team':<22} {'score':>6}  {'A':>5} {'B':>5} {'C':>5} {'D':>5} {'secs':>5}  visits")
+    print(f"{'#':>3} {'team':<22} {'score':>6}  " + " ".join(f"{k:>5}" for k in DATASETS) + f" {'secs':>5}  visits")
     for n, r in enumerate(best[: args.top], 1):
         parts = {b["name"][-1]: b["metrics"]["pass_rate"] for b in r.get("breakdown", [])}
         visits = visits_of(r)
         tag = "  (starter's visits)" if visits == STARTER else ""
         tag += "  FLAGGED" if r.get("flagged") else ""
-        print(f"{n:>3} {r['team'][:22]:<22} {r['metrics']['pass_rate']:.3f}  {parts.get('A') or 0:.2f}  {parts.get('B') or 0:.2f}  {parts.get('C') or 0:.2f}  {parts.get('D') or 0:.2f} {r.get('seconds') or 0:>5.0f}  {visits}{tag}")
+        print(f"{n:>3} {r['team'][:22]:<22} {r['metrics']['pass_rate']:.3f}  " + " ".join(f"{parts.get(k) or 0:5.2f}" for k in DATASETS) + f" {r.get('seconds') or 0:>5.0f}  {visits}{tag}")
 
     starters = [r["metrics"]["pass_rate"] for r in rows if visits_of(r) == STARTER]
     if starters:
@@ -77,7 +80,7 @@ def main():
         for r in history:
             parts = {b["name"][-1]: b["metrics"]["pass_rate"] for b in r.get("breakdown", [])}
             flag = " FLAGGED" if r.get("flagged") else ""
-            print(f"  {r['submitted_at'][:16]} {r['metrics']['pass_rate']:.3f}  A {parts.get('A') or 0:.2f} B {parts.get('B') or 0:.2f} C {parts.get('C') or 0:.2f} D {parts.get('D') or 0:.2f} {r.get('seconds') or 0:>5.0f}s{flag}  {visits_of(r)}")
+            print(f"  {r['submitted_at'][:16]} {r['metrics']['pass_rate']:.3f}  " + " ".join(f"{k} {parts.get(k) or 0:.2f}" for k in DATASETS) + f" {r.get('seconds') or 0:>5.0f}s{flag}  {visits_of(r)}")
 
 
 if __name__ == "__main__":

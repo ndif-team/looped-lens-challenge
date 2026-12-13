@@ -76,6 +76,31 @@ Mihai Cosma's 11-30 write-up argues that run-on lenses mostly do **not** decode 
 - **Status:** one participant's argument. The organizers have not ruled on it as of 2026-11-30.
   Winners are audited "against the spirit", and the audits may look like this.
 
+## Discord discussion, 2026-12-02 (participants' opinions, not rulings)
+
+- **Restart (run-on) readers are widely seen as not really lenses.** Several participants, including
+  eekay, who builds one, say they rarely follow the donor in a swap. They call them "the model
+  as its own black-box monitor": they say what the intermediate *should* be, not what the state
+  holds. They are allowed under today's rules, but the critique is now mainstream, so an audit
+  that looks at swaps would hurt them.
+- **"You can train a restart reader to pass the swap test, but it doesn't fix anything"** (eekay).
+  Our swap-trained coda lens is trained on swaps too. Our defence is that it reads a coda visit
+  (42–47), not 34–40, and that its host rate stays low (0.04–0.11) on held-out families too.
+- **eekay: restart readers generalize to held-out question types better than anything else.**
+  Swap-resistant lenses are "high precision, low recall"; restart readers are the reverse.
+  Our own data agrees: coda lenses gain on familiar families, not on unseen ones.
+- **The datasets' intermediates are guesses** (wakamex): J-lens finds the expected numbers only
+  sometimes. Part of the gap on D may be impossible for any lens that reads the state.
+- **Two-hop bridges may never enter vocab space** (CARE, 300+ synthetic A→B→C prompts). Projecting
+  out the J-lens directions for B barely changes the causal effect. B seems to be passed as a
+  routing signal to later attention queries, keyed to *where* the fact sits in the prompt. If
+  so, a vocab-space lens has a hard ceiling on bridge questions. That fits our results: arithmetic
+  is unreadable, and our D score is 0.26.
+- **Hint from wakamex:** some top teams read fewer than 10 visits. That matches our finding that
+  extra readouts split the vote.
+- **The scientific-contribution write-up** is being discussed, with timing open (before or after
+  the Phase 1 deadline).
+
 ## Other findings teams report about Inkling 2 Mini
 
 From interpretune's issue and cards:

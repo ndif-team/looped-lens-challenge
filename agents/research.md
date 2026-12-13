@@ -509,3 +509,14 @@ The full answer is in `agents/run-on-lens.md`. In short:
 - **What went wrong:** the laptop slept overnight with its lid closed, which cut every
   connection, and NDIF sometimes lost or timed out a job. A small watchdog restarted any visit
   that made no progress for 20 minutes, from its last saved copy.
+
+**What does the Friday deadline mean? (asked 2026-12-03)**
+- **It ends Phase 1, not the challenge.** Phase 1 closes Friday 4 December at 23:59 AoE
+  (Saturday about 7 a.m. in the US Central time zone).
+- **Our last Phase 1 submission is our Phase 1 entry,** even if an earlier one scored higher.
+- **Its final score is 20% the public leaderboard and 80% hidden datasets** we never see. A lens
+  that only fits the public datasets gains little.
+- **Then:** the organizers check entries against the rules, and announce the Phase 1 winners
+  and Phase 2 on Monday 7 December. Phase 2 has harder questions and a bigger prize pool, and
+  it may allow other models (NLAs, activation oracles).
+- **The final ranking mixes both phases,** so work after Friday still counts.

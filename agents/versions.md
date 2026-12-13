@@ -9,7 +9,7 @@ result once it is scored.**
 
 | Version | Branch | Visits | Practice | Public A–E | Status |
 |---|---|---|---|---|---|
-| P2 v8 hybrid | `idea/phase2` | 44, 45, 46 | 8/10 | Unmeasured | Local candidate |
+| P2 v8 hybrid | `idea/phase2` @ `2320cc6` | 44, 45, 46 | 8/10 | Unscored | Dataset A exited with code 1 |
 
 ### P2 v8 hybrid, December 12
 
@@ -18,7 +18,8 @@ Merged upstream `59aa1a3` in `0b36a3a`. The official runner calls one function. 
 All use a fixed list of excluded vocabulary IDs. The old script runner and position
 selection are gone. The short list improves exact target presence per line on the
 development, held-out and prompt-form sets, with one fewer held-out pair passing.
-See [Phase 2 validation](log-2026-12-12-phase2.md). No Phase 2 submission has been made.
+Submission `20261213T012359-26ab0eed` failed on Dataset A. The unchanged entry
+scored 8/10 again on practice. See [Phase 2 validation](log-2026-12-12-phase2.md).
 
 ## Phase 1 summary
 
