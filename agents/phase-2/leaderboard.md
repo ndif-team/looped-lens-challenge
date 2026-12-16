@@ -10,6 +10,21 @@
   - `--team "<name>"` prints one team's history; `--team "Pranav B"` is ours.
 - **What the feed shows and doesn't:** it holds scores, run time, the union of visits read, and a `flagged` field. It never shows a lens, its positions or its code, so read the patterns as hints. Every idea taken from here still has to pass `LENS_RULES.md`.
 
+## Snapshot on 2026-12-15 at 23:00 UTC
+
+The [earlier research](methods.md) recorded 69 ranked teams. Our simple entry was 60th.
+These are historical values. Scores are rounded and overall uses the underlying precision.
+
+| Entry | A | B | C | D | E | Overall |
+|---|---:|---:|---:|---:|---:|---:|
+| Simple | .303 | .76 | .25 | .66 | .02 | .399 |
+| Hybrid | .367 | .70 | .23 | .58 | .02 | .379 |
+| Organizers | .21 | .78 | .25 | .67 | .02 | .387 |
+| Leader | .95 | .90 | .64 | .93 | .02 | .688 |
+
+The A gap alone represents about 0.13 overall if all other scores stay fixed.
+The dataset identities remain undisclosed. The [submission record](submissions.md) identifies our runs.
+
 ## Snapshot 2026-12-13 01:24 UTC: Phase 2 (187 scored entries, 52 teams)
 
 - **Phase 2 scores five datasets.** `research/leaderboard.py` now prints E as well; before

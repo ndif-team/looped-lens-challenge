@@ -1,5 +1,30 @@
 # Reading Inkling in Phase 2
 
+## How can a lens miss information the model has?
+
+Think of the model’s usual output layer as a translator trained to predict the next word.
+If the model sees part of a blue object, it may store the colour in a way that helps
+it process the picture without making “blue” a likely next word.
+
+We can test that by holding the picture and layer fixed and changing just the translator.
+When both readers could choose from eight colours, the usual translator recovered 30 of
+64 patch colours from the first saved block. A small trained map recovered 62. On another
+eight images with new shades and textures, the map got 71 of 72. Giving each patch the
+label of its neighbour made every prediction wrong. The location matters.
+
+That tells us colour can be read from this representation. We still have to test objects,
+real photographs and broader vocabularies. We also do not know how the model uses the
+colour signal when it reasons about an image.
+
+## Why does better recall sometimes lower a score?
+
+Imagine that the right intermediate is Argentina. If the readout ranks another option
+above Argentina, it casts a vote for that other option even though it contains the
+correct word. Our small text experiment did this more often after training. We therefore
+track wrong votes and complete pairs alongside the number of correct words surfaced.
+
+## Earlier design decisions
+
 **Phase 2 candidate, December 12.** We use the model’s own translator at visits 44 and 45
 and v8’s learned adjustment at 46. Each visit reads only its own active state. The model
 also supplies earlier blocks at that position. Our earlier tests of simple blends gave little

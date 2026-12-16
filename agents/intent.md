@@ -21,9 +21,7 @@ What matters, in order:
    score the user can't explain isn't the goal.
 4. **The user controls the expensive things:** each submission, and long NDIF runs.
 
-What is noise: specific visit numbers, copying the top teams' visit lists, the top-10 and top-50
-targets, and the branch-per-idea and log-everything routine. Those were ways of getting there,
-not the goal.
+**Work in parallel.** Give each idea its own Git branch and worktree. Use the same baseline and frozen inputs for comparable results, with separate outputs per worktree.
 
 ## Current direction
 

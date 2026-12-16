@@ -23,10 +23,7 @@ Mixing `block_states` with `final_input` before the head was measured and droppe
 **Leaderboard (12-15):** 0.399, above the hybrid (0.379) and the organizers' baseline (0.387,
 the same lens at 10 visits without a filter).
 
-**Lesson,** read against those two entries (each comparison changes more than one thing, so these are hints):
-- Hybrid vs simple: the adapter at 46 bought A +0.07 and cost B −0.06 and D −0.08. Net negative.
-- Simple vs baseline: the filter and our visit set bought A +0.09; B, C and D moved by 0.01–0.02.
-- Every untrained variant sits at 0.38–0.40. The gap to the leader (0.688) is the lens, not the visits or the filter.
+**Interpretation.** The simple entry gained 0.020 overall relative to the hybrid. Both the visits and the decoder changed. We cannot isolate the effect of the adapter or filter from those submissions.
 
 ### P2 v8 hybrid, December 12
 

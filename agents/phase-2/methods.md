@@ -75,3 +75,13 @@ add some of 24, 27, 29 and 36. Ruikai Peng reads 12, 24, 27, 29 and 42–47.
 - logit lens on image tokens (Neo et al., ICLR 2025): image tokens read as object words in late
   layers;
 - waka.mx's "restart maps are function vectors": trained only on accuracy, they learn a constant.
+
+## Source trail
+
+The [Phase 2 rules](https://ndif.us/looped-lens-challenge/#competition) describe the
+activation contract. The earlier session cited [interpretune’s image reader](https://huggingface.co/speediedan/looped-lens-20261215T1319),
+[2andrew](https://huggingface.co/2andrew/inkling-2-mini-tuned-lens) and
+[loh0607](https://huggingface.co/loh0607/inkling-2-mini-tuned-lens).
+Those reports have not been independently replicated. The [tuned lens](https://arxiv.org/abs/2303.08112)
+and [LatentLens](https://arxiv.org/abs/2602.00462) motivate different decoding
+objectives. Our own results are in [findings](findings.md).

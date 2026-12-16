@@ -2,6 +2,16 @@
 
 Start with [status](status.md) and [plan](plan.md).
 
+## Experiments
+
+- [Visual reading and transfer](experiments/visual-lens.md)
+- [Loop dynamics](experiments/loop-dynamics.md)
+- [Intermediate supervision](experiments/intermediate-lens.md)
+- [Evaluation and replay](experiments/evaluation.md)
+- [December 16 pilot log](logs/log-2026-12-16-codex.md)
+
+## Records
+
 - [findings](findings.md)
 - [leaderboard](leaderboard.md)
 - [2026-12-15-intent](logs/2026-12-15-intent.md)
