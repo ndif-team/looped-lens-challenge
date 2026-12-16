@@ -1,5 +1,30 @@
 # Phase 2 findings
 
+## Tuned lens: a measured dead end (2026-12-15)
+
+A per-visit correction trained on generic text, with no labels, reads intermediates worse than
+the plain logit lens. Training data: 9,251 positions from 400 Wikitext and chat-wrapped Alpaca
+texts, at 15 visits, about 1 h of NDIF. Scored offline on cached question states at the read
+position, held-out families (174), visits 44–46:
+
+| Lens | Held-out family mean |
+|---|---|
+| Plain logit lens (the entry) | **0.587** |
+| Ridge toward identity, lambda 10 / lambda 0.1 | 0.558 / 0.510 |
+| KL to the final distribution, rank 64 / no bias | 0.396 / 0.402 |
+| Tuned 36, 40 + plain 43–46 | 0.491–0.574 |
+
+- **Not underfitting:** on generic text the KL fit is 4–5x below the plain lens's at every visit.
+- **Why:** a tuned lens learns the next token, and at the read position that isn't the
+  intermediate. At 44 it drifts toward digits and the subject's own words, and drops the
+  category words that name the answer ("orange", " birds").
+- **Lie detectors passed:** local top-1 matches NDIF's on 99.4–99.8%, the plain lens reproduces
+  the official runner within 0.02, and lambda 1e6 reproduces the plain lens exactly.
+- **Decision:** don't chase "match the final prediction" objectives. Visits 30–42 stay
+  unreadable by every direct readout tried (plain, tuned, `final_input` mix, J-lens pilot).
+- **Evidence:** `agents/tuned-lens.md` and the code (`research/collect_acts.py`,
+  `train_lens.py`, `train_tuned_kl.py`, `tuned_eval.py`) on branch `idea/tuned` @ `1a004b5`.
+
 ## Round 3 on 2026-12-16 UTC
 
 A threshold estimated on held-out training backgrounds improved seven-visit votes
