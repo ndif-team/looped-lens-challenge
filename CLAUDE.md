@@ -16,6 +16,11 @@ before an entry downloads weights.
 Start each session with `agents/intent.md`, then `agents/phase-2/status.md` and
 `agents/phase-2/plan.md`. This order replaces the "read `README.md` first" in `AGENTS.md`:
 read `README.md` when a task touches the rules or the file formats.
+
+Folders under `.claude/worktrees/` and `.worktrees/` hold other branches, and some carry older
+copies of `CLAUDE.md`, `AGENTS.md` and `LENS_RULES.md` that describe Phase 1. Where one disagrees
+with the copy in the main checkout (the directory that holds those folders), follow the main
+checkout's.
 Keep each experiment in its own branch and worktree. Run offline comparisons with
 `research/run_phase2.py` from the roadmap checkout. Record results in the Phase 2 notebook.
 The [Phase 1 archive](agents/phase-1/README.md) describes the old runner.
